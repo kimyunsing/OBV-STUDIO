@@ -368,8 +368,16 @@
 function smsSection(b) {
   var h = '';
   var order = ['guide', 'confirm', 'dayBefore'].filter(function (k) { return b.sms[k]; });
-      var next = order.filter(function (k) { return !b.smsSent[k]; })[0];
-      if (b.status === 'pending' && next !== 'guide') next = null;
+      // 보낼 차례: 입금 대기 → 예약 안내, 확정 → (앱에서 안내를 보낸 예약이면) 확정 문자, 이용 전날·당일 → 전날 안내.
+      // 앱을 쓰기 전에 이미 처리한 예약에 "보낼 차례"가 잘못 뜨지 않도록, 지난 예약과 기록 없는 확정 건은 표시하지 않습니다.
+      var t0 = today();
+      var un = function (k) { return b.sms[k] && !b.smsSent[k]; };
+      var next = null;
+      if (b.date >= t0) {
+        if (b.status === 'pending') next = un('guide') ? 'guide' : null;
+        else if (b.date <= addDays(t0, 1) && un('dayBefore')) next = 'dayBefore';
+        else if (un('confirm') && (b.channel !== 'site' || b.smsSent.guide)) next = 'confirm';
+      }
       h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">고객 문자</h2><div class="list">';
       order.forEach(function (k) {
     var sent = b.smsSent[k];
