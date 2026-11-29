@@ -8,6 +8,7 @@ var APP_TABS = {
   revenue: { name: '직접 매출', headers: ['ID', '날짜', '섹터', '금액', '내용', '연결 예약', '입력 시각'] },
   sms: { name: '문자 기록', headers: ['예약 키', '문자', '보낸 시각'] },
   push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] },
+  ads: { name: '광고 현황', headers: ['날짜', '상태', '지출(USD)', '프로필 방문', '도달', '노출', '잔액(USD)', '갱신 시각'] },
   platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각', '이름', '연락처'] }
 };
 var APP_DEFAULT_GOAL = 8000000;
@@ -50,6 +51,7 @@ function appPost_(b) {
     case 'pushSub': return appPushSub_(b.sub);
     case 'pushUnsub': return appPushUnsub_(b.endpoint);
     case 'pushTest': return appPushTest_();
+    case 'adsSync': return appAdsSync_(b.row);
     case 'platformSync': return appPlatformSync_(b.rows, b.replaceHpMonths);
   }
   return { ok: false, error: 'op' };
@@ -276,7 +278,7 @@ function appData_(from, to) {
   }).filter(function (x) { return x.date >= from && x.date <= to; });
   revenues = revenues.filter(function (x) { return x.date >= from && x.date <= to; });
 
-  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, scRemove: scRemove, settings: appSettings_() };
+  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, scRemove: scRemove, ads: appAds_(), settings: appSettings_() };
 }
 
 function appWhen_(s, e) {
@@ -522,5 +524,37 @@ function appPlatformSync_(rows, replaceHpMonths) {
       }
     }
     return { ok: true, added: added, updated: updated, removed: removed };
+  } finally { lock.releaseLock(); }
+}
+
+/* ---------- 광고 현황 (Meta 광고 관리자에서 읽어 온 하루치 숫자) ---------- */
+function appAds_() {
+  var sh = getSheet_().getParent().getSheetByName(APP_TABS.ads.name);
+  if (!sh) return [];
+  var vals = sh.getDataRange().getValues(), out = [];
+  for (var i = 1; i < vals.length; i++) {
+    var d = appDateStr_(vals[i][0]);
+    if (!isDateStr_(d)) continue;
+    out.push({ date: d, status: String(vals[i][1] || ''), spend: Number(vals[i][2]) || 0, visits: Number(vals[i][3]) || 0, reach: Number(vals[i][4]) || 0,
+      impressions: Number(vals[i][5]) || 0, balance: vals[i][6] === '' ? null : Number(vals[i][6]), at: vals[i][7] instanceof Date ? vals[i][7].getTime() : 0 });
+  }
+  out.sort(function (a, b) { return a.date < b.date ? -1 : 1; });
+  return out.slice(-60);
+}
+function appAdsSync_(r) {
+  if (!r || !isDateStr_(String(r.date || ''))) return { ok: false, error: 'row' };
+  var num = function (v) { return Math.max(0, Number(v) || 0); };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = appTab_('ads');
+    var vals = sh.getDataRange().getValues();
+    var row = ["'" + r.date, String(r.status || '').slice(0, 20), num(r.spend), Math.round(num(r.visits)), Math.round(num(r.reach)), Math.round(num(r.impressions)),
+      r.balance == null || r.balance === '' ? '' : num(r.balance), new Date()];
+    for (var i = 1; i < vals.length; i++) {
+      if (appDateStr_(vals[i][0]) === r.date) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); return { ok: true, updated: 1 }; }
+    }
+    sh.appendRow(row);
+    return { ok: true, added: 1 };
   } finally { lock.releaseLock(); }
 }

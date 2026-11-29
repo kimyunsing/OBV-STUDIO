@@ -292,6 +292,40 @@
       '<div class="legend">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + p[1] + ' ' + Math.round(p[3] / sm.total * 100) + '%</span>'; }).join('') + '</div>';
   }
 
+  /* ---------- 광고 ---------- */
+  function usd(n) { return '$' + (Number(n) || 0).toFixed(2); }
+  function adBadge(st) {
+    var cls = /거부|오류|중단|꺼짐|일시/.test(st) ? 'orange' : /게재|활성|진행/.test(st) ? 'green' : 'gray';
+    return '<span class="badge ' + cls + '">' + esc(st || '상태 없음') + '</span>';
+  }
+  function adCard() {
+    var ads = (S.data && S.data.ads) || [];
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">광고 · 인스타그램</h2>';
+    if (!ads.length) return h + '<div class="list"><div class="row"><span class="grow"><span class="s">광고 리포트가 돌면 여기에 오늘 현황이 표시됩니다.</span></span></div></div></section>';
+    var a = ads[ads.length - 1];
+    var rel = relDay(a.date);
+    h += '<button class="card ad-card" data-act="ads" style="border:0;text-align:left;width:100%">' +
+      '<div class="total-row"><div class="lt-text"><span class="total-label">' + (rel || mdShort(a.date)) + ' 지출</span>' +
+      '<span class="total-num" style="font-size:28px;line-height:34px">' + usd(a.spend) + '</span></div>' + adBadge(a.status) + '</div>' +
+      '<div class="pair" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><span class="k">프로필 방문</span><span class="n">' + won(a.visits) + '</span></div>' +
+      '<div><span class="k">방문당</span><span class="n">' + (a.visits ? usd(a.spend / a.visits) : '-') + '</span></div>' +
+      '<div><span class="k">도달</span><span class="n">' + won(a.reach) + '</span></div></div></button>';
+    h += '<p class="section-f">' + (a.balance != null ? '충전 잔액 ' + usd(a.balance) + ' · ' : '') + (a.at ? mdShort(kstDate(a.at)) + ' ' + hm(a.at) + ' 기준' : '') + ' · 2시간마다 갱신</p></section>';
+    return h;
+  }
+  function adsSheet() {
+    var ads = ((S.data && S.data.ads) || []).slice().reverse();
+    var tot = ads.reduce(function (m, a) { m.spend += a.spend; m.visits += a.visits; return m; }, { spend: 0, visits: 0 });
+    openSheet('<div class="sheet-head"><span></span><span class="title">광고 현황</span><button class="r" data-act="sheet-close">완료</button></div>' +
+      '<div class="list">' + kvRow('기록된 기간 지출', usd(tot.spend)) + kvRow('프로필 방문', won(tot.visits) + '회') + kvRow('방문당 비용', tot.visits ? usd(tot.spend / tot.visits) : '-') + '</div>' +
+      '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">날짜별</h2><div class="list">' +
+      ads.map(function (a) {
+        return '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(md(a.date)) + '</span>' +
+          '<span class="s">방문 ' + won(a.visits) + ' · 방문당 ' + (a.visits ? usd(a.spend / a.visits) : '-') + ' · 도달 ' + won(a.reach) + '</span></span>' +
+          '<span class="v strong">' + usd(a.spend) + '</span></div>';
+      }).join('') + '</div></section>');
+  }
+
   function homeScreen() {
     var pr = periodRange(S.period);
     var sm = summarize(pr);
@@ -321,6 +355,7 @@
     if (sm.rv.unpaid.length) warn.push('입금 확인 안 된 사이트 예약 ' + sm.rv.unpaid.length + '건');
     if (warn.length) h += '<a class="section-f" href="#/revenue" style="color:var(--orange-text)">' + esc(warn.join(' · ')) + ' ›</a>';
     h += '</section>';
+    h += adCard();
 
     // 오늘 · 내일
     var t = today();
@@ -572,7 +607,7 @@ function smsSection(b) {
 
   /* ---------- 플랫폼 동기화 (호스트센터에서 읽은 값을 붙여 넣는 화면) ---------- */
   function parseSync(text) {
-    var rows = [], months = [], bad = 0;
+    var rows = [], months = [], bad = 0, ad = null;
     String(text || '').split(/\n/).forEach(function (line) {
       var p = line.trim().split('|').map(function (x) { return x.trim(); });
       if (!p[0]) return;
@@ -586,10 +621,16 @@ function smsSection(b) {
         d = p[1].replace(/\./g, '-'); var net = Number(p[2].replace(/\D/g, ''));
         if (/^\d{4}-\d{2}-\d{2}$/.test(d) && net) { g = Math.round(net / 0.9); rows.push({ channel: 'HP', no: 'D' + d, date: d, time: '', gross: g, fee: g - net, status: '정산 기준' }); }
         else bad++;
+      } else if (p[0] === 'AD' && p.length >= 5) {
+        // AD|날짜|상태|지출($)|프로필 방문|도달|노출|잔액($)
+        var nf = function (x) { return x == null || x === '' ? '' : Number(String(x).replace(/[^0-9.]/g, '')) || 0; };
+        d = p[1].replace(/\./g, '-');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d)) ad = { date: d, status: p[2] || '', spend: nf(p[3]) || 0, visits: nf(p[4]) || 0, reach: nf(p[5]) || 0, impressions: nf(p[6]) || 0, balance: nf(p[7]) };
+        else bad++;
       } else if (p[0] === 'HPMONTH' && /^\d{4}-\d{2}$/.test(p[1] || '')) months.push(p[1]);
       else bad++;
     });
-    return { rows: rows, months: months, bad: bad };
+    return { rows: rows, months: months, bad: bad, ad: ad };
   }
 
   function syncScreen() {
@@ -894,12 +935,23 @@ function smsSection(b) {
     if (act === 'period') { S.period = el.getAttribute('data-v'); lsSet(PERIOD_STORE, S.period); render('fade'); return; }
     if (act === 'bview') { S.bookingsView = el.getAttribute('data-v'); render('fade'); return; }
     if (act === 'settings') { settingsSheet(); return; }
+    if (act === 'ads') { adsSheet(); return; }
     if (act === 'add-expense') { expenseSheet(); return; }
     if (act === 'sync-go') {
       var ps = parseSync(document.getElementById('sync-in').value), so = document.getElementById('sync-out');
+      if (ps.ad && !ps.rows.length && !ps.months.length) {
+        el.disabled = true; so.textContent = '저장 중…';
+        call('adsSync', { row: ps.ad }).then(function (r) {
+          if (!r.ok) throw new Error();
+          return load(true).then(function () { var o = document.getElementById('sync-out'); if (o) o.textContent = '완료: 광고 ' + ps.ad.date + ' 저장'; });
+        }).catch(function () { el.disabled = false; so.textContent = '저장하지 못했습니다.'; });
+        return;
+      }
       if (!ps.rows.length && !ps.months.length) { so.textContent = '가져올 줄이 없습니다.' + (ps.bad ? ' (형식이 맞지 않는 줄 ' + ps.bad + '개)' : ''); return; }
       el.disabled = true; so.textContent = '저장 중…';
-      call('platformSync', { rows: ps.rows, replaceHpMonths: ps.months }).then(function (r) {
+      (ps.ad ? call('adsSync', { row: ps.ad }) : Promise.resolve()).then(function () {
+        return call('platformSync', { rows: ps.rows, replaceHpMonths: ps.months });
+      }).then(function (r) {
         if (!r.ok) throw new Error();
         var msg = '완료: 새로 ' + r.added + '건 · 갱신 ' + r.updated + '건 · 삭제 ' + r.removed + '건' + (ps.bad ? ' · 형식 오류 ' + ps.bad + '줄' : '');
         return load(true).then(function () { var o = document.getElementById('sync-out'); if (o) o.textContent = msg; });
