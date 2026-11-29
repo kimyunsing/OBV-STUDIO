@@ -12,6 +12,8 @@ var APP_TABS = {
   platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각', '이름', '연락처'] }
 };
 var APP_DEFAULT_GOAL = 8000000;
+var APP_DEFAULT_FX = 1360;              // 광고비(달러)를 원화 지출로 바꿀 때 쓰는 환율 — 앱 설정에서 바꿀 수 있음
+var APP_AD_EXPENSE_FROM = '2026-12-01'; // 이 날짜부터 광고비를 지출에 자동으로 넣음 (그 전은 직접 입력분 사용)
 var STUDIO_ADDRESS = '서울 송파구 올림픽로10길 50, 2층';
 
 function appPost_(b) {
@@ -43,6 +45,7 @@ function appPost_(b) {
     case 'revenueDel': return appDelRow_('revenue', b.id);
     case 'settings':
       if (b.goal != null) props.setProperty('APP_GOAL', String(Math.max(0, Number(b.goal) || 0)));
+      if (b.fx != null && Number(b.fx) >= 500 && Number(b.fx) <= 5000) props.setProperty('APP_FX', String(Math.round(Number(b.fx))));
       return { ok: true, settings: appSettings_() };
     case 'changeKey':
       if (!b.newKey || String(b.newKey).length < 4) return { ok: false, error: 'short' };
@@ -66,7 +69,8 @@ function appKeyOk_(k) {
 }
 function appSettings_() {
   var g = PropertiesService.getScriptProperties().getProperty('APP_GOAL');
-  return { goal: g == null ? APP_DEFAULT_GOAL : Number(g), vapidPublic: PropertiesService.getScriptProperties().getProperty('APP_VAPID_PUBLIC') || '' };
+  var fx = Number(PropertiesService.getScriptProperties().getProperty('APP_FX')) || APP_DEFAULT_FX;
+  return { goal: g == null ? APP_DEFAULT_GOAL : Number(g), fx: fx, adExpenseFrom: APP_AD_EXPENSE_FROM, vapidPublic: PropertiesService.getScriptProperties().getProperty('APP_VAPID_PUBLIC') || '' };
 }
 
 /* ---------- 시트 탭 ---------- */

@@ -197,8 +197,12 @@
       if (it.sector === 'rental') byChannel[it.channel] = (byChannel[it.channel] || 0) + it.amount;
     });
     var exp = (S.data ? S.data.expenses : []).filter(function (x) { return x.date >= pr.from && x.date <= pr.to; });
-    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0) + (rv.fees || 0);
-    return { feeTotal: rv.fees || 0, total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
+    // 인스타그램 광고비: 설정된 날짜(12월)부터 자동으로 지출에 포함 (달러 × 환율)
+    var st = (S.data && S.data.settings) || {}, fx = st.fx || 1360, adFrom = st.adExpenseFrom || '2026-12-01', adUsd = 0;
+    ((S.data && S.data.ads) || []).forEach(function (a) { if (a.date >= adFrom && a.date >= pr.from && a.date <= pr.to) adUsd += a.spend || 0; });
+    var adTotal = Math.round(adUsd * fx);
+    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0) + (rv.fees || 0) + adTotal;
+    return { adTotal: adTotal, adUsd: adUsd, fx: fx, feeTotal: rv.fees || 0, total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
   }
 
   /* ---------- 화면 ---------- */
@@ -588,8 +592,11 @@ function smsSection(b) {
     h += '<section class="card"><span class="total-label">' + esc(pr.label) + ' 지출</span><span class="total-num">' + won(sm.expTotal) + '<small>원</small></span>' +
       (Object.keys(byCat).length ? '<div class="legend">' + Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).map(function (c) { return '<span>' + esc(c) + ' ' + won(byCat[c]) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="hr"></div><div class="pair"><div><span class="k">매출</span><span class="n">' + won(sm.total) + '원</span></div><div><span class="k">순이익</span><span class="n ' + (sm.net >= 0 ? 'pos' : 'neg') + '">' + won(sm.net) + '원</span></div></div></section>';
-    if (sm.feeTotal) h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">자동 계산</h2><div class="list"><div class="row"><span class="grow"><span class="t">플랫폼 수수료</span><span class="s">스페이스클라우드·아워플레이스 · 결제 금액에서 빠지는 금액</span></span><span class="v strong">' + won(sm.feeTotal) + '</span></div></div></section>';
-    if (!sm.exp.length) {
+    if (sm.feeTotal || sm.adTotal) h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">자동 계산</h2><div class="list">' +
+      (sm.feeTotal ? '<div class="row"><span class="grow"><span class="t">플랫폼 수수료</span><span class="s">스페이스클라우드·아워플레이스 · 결제 금액에서 빠지는 금액</span></span><span class="v strong">' + won(sm.feeTotal) + '</span></div>' : '') +
+      (sm.adTotal ? '<div class="row"><span class="grow"><span class="t">인스타그램 광고비</span><span class="s">' + usd(sm.adUsd) + ' × 환율 ' + won(sm.fx) + '원</span></span><span class="v strong">' + won(sm.adTotal) + '</span></div>' : '') +
+      '</div></section>';
+    if (!sm.exp.length && !sm.adTotal && !sm.feeTotal) {
       h += '<div class="empty">아직 입력한 지출이 없습니다.<br><button class="link-btn" data-act="add-expense">지출 추가하기</button></div>';
     } else {
       var groups = {};
@@ -874,6 +881,8 @@ function smsSection(b) {
     var perm = window.Notification ? Notification.permission : 'unsupported';
     openSheet('<div class="sheet-head"><span></span><span class="title">설정</span><button class="r" data-act="sheet-close">완료</button></div>' +
       '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">월 순이익 목표</h2>' + amountField('goal', goal) + '<button class="btn tinted" id="goal-sv">목표 저장</button></section>' +
+      '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">광고비 환율 (1달러)</h2><div class="list"><div class="field"><label for="fx">원</label><input id="fx" inputmode="numeric" value="' + ((S.data && S.data.settings && S.data.settings.fx) || 1360) + '"><button class="link-btn" id="fx-sv">저장</button></div></div>' +
+      '<p class="section-f">12월부터 인스타그램 광고비(달러)를 이 환율로 바꿔 지출에 자동으로 넣습니다.</p></section>' +
       '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">알림 · 전날 오전 11시 내일 예약</h2><div class="list">' +
       '<div class="row"><span class="grow"><span class="t">이 기기 알림</span><span class="s" id="push-state">' +
       (!standalone ? '홈 화면에 추가한 앱에서 켤 수 있습니다' : !pushOk ? '이 기기는 웹 알림을 지원하지 않습니다' : perm === 'granted' ? '켜짐' : perm === 'denied' ? '아이폰 설정에서 알림이 꺼져 있습니다' : '꺼짐') +
@@ -886,6 +895,13 @@ function smsSection(b) {
       function (sh) {
         var g = sh.querySelector('#goal');
         bindAmount(g);
+        sh.querySelector('#fx-sv').onclick = function () {
+          var v = Number(String(sh.querySelector('#fx').value).replace(/\D/g, ''));
+          if (v < 500 || v > 5000) { toast('환율을 다시 확인해 주세요.'); return; }
+          call('settings', { fx: v }).then(function (r) {
+            if (r.ok) { S.data.settings = r.settings; lsSet(DATA_STORE, JSON.stringify(S.data)); render(); toast('환율을 저장했습니다.'); }
+          });
+        };
         sh.querySelector('#goal-sv').onclick = function () {
           call('settings', { goal: readAmount(g) }).then(function (r) {
             if (r.ok) { S.data.settings = r.settings; lsSet(DATA_STORE, JSON.stringify(S.data)); render(); toast('목표를 저장했습니다.'); }
