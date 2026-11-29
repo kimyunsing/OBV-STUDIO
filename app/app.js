@@ -28,6 +28,16 @@
     dayBefore: '이용 전날 안내'
   };
 
+  var BOOT_AT = Date.now();
+  /** 한 번 더 눌러야 실행되는 버튼 (브라우저 확인 창 대신) */
+  function armed(btn, label) {
+    if (btn.getAttribute('data-armed')) return true;
+    btn.setAttribute('data-armed', '1');
+    btn.textContent = label;
+    btn.classList.add('armed');
+    setTimeout(function () { btn.removeAttribute('data-armed'); btn.classList.remove('armed'); btn.textContent = btn.getAttribute('data-label') || btn.textContent; }, 3500);
+    return false;
+  }
   var S = {
     key: lsGet(KEY_STORE),
     data: null,
@@ -35,6 +45,7 @@
     period: lsGet(PERIOD_STORE) || 'month',
     bookingsView: 'upcoming',
     openMsg: {},
+    scroll: {},
     error: ''
   };
   try { S.data = JSON.parse(lsGet(DATA_STORE) || 'null'); } catch (e) { S.data = null; }
@@ -78,8 +89,13 @@
     var t = document.getElementById('toast');
     t.textContent = msg;
     t.hidden = false;
-    clearTimeout(toast._t);
-    toast._t = setTimeout(function () { t.hidden = true; }, 2200);
+    void t.offsetWidth;
+    t.classList.add('show');
+    clearTimeout(toast._t); clearTimeout(toast._h);
+    toast._t = setTimeout(function () {
+      t.classList.remove('show');
+      toast._h = setTimeout(function () { t.hidden = true; }, 260);
+    }, 2200);
   }
 
   /* ---------- 서버 ---------- */
@@ -192,9 +208,16 @@
     return { name: parts[0] || 'home', arg: parts.slice(1).map(decodeURIComponent).join('/') };
   }
 
-  function render() {
-    if (!S.key) { tabbar.hidden = true; renderLogin(); return; }
+  /** kind: 화면 전환 모션 (launch·push·pop·tab·fade). 생략하면 화면이 바뀔 때만 자동으로 정합니다. */
+  function render(kind) {
+    if (!S.key) { tabbar.hidden = true; S.lastRoute = null; renderLogin(); hideSplash(); return; }
     var r = route();
+    var rid = r.name + '/' + r.arg;
+    var anim = kind || '';
+    if (S.data) {
+      if (!anim && S.lastRoute !== rid) anim = S.lastRoute == null ? 'launch' : r.name === 'booking' ? 'push' : S.lastName === 'booking' ? 'pop' : 'tab';
+      S.lastRoute = rid; S.lastName = r.name;
+    }
     var tab = { home: 'home', bookings: 'bookings', booking: 'bookings', revenue: 'revenue', expenses: 'expenses' }[r.name] || 'home';
     tabbar.hidden = r.name === 'booking';
     Array.prototype.forEach.call(tabbar.querySelectorAll('a'), function (a) {
@@ -202,14 +225,28 @@
       a.classList.toggle('on', on);
       if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    if (!S.data) { root.innerHTML = loadingScreen(); return; }
+    if (!S.data) { root.innerHTML = loadingScreen(); hideSplash(); return; }
     if (r.name === 'booking') root.innerHTML = bookingScreen(r.arg);
     else if (r.name === 'bookings') root.innerHTML = bookingsScreen();
     else if (r.name === 'revenue') root.innerHTML = revenueScreen();
     else if (r.name === 'expenses') root.innerHTML = expensesScreen();
     else if (r.name === 'sync') root.innerHTML = syncScreen();
     else root.innerHTML = homeScreen();
+    if (anim && root.firstElementChild) root.firstElementChild.classList.add('enter-' + anim);
+    S.lastAnim = anim;
+    S.justOpened = null;
     setRefreshSpin(S.loading);
+    hideSplash();
+  }
+
+  function hideSplash() {
+    var sp = document.getElementById('splash');
+    if (!sp || sp.classList.contains('out')) return;
+    var wait = Math.max(0, 420 - (Date.now() - BOOT_AT));
+    setTimeout(function () {
+      sp.classList.add('out');
+      setTimeout(function () { if (sp.parentNode) sp.parentNode.removeChild(sp); }, 420);
+    }, wait);
   }
 
   function header(eyebrow, title, extra) {
@@ -236,7 +273,7 @@
     var r = 37, c = 2 * Math.PI * r, p = Math.max(0, Math.min(1, pct));
     return '<svg viewBox="0 0 88 88" role="img" aria-label="순이익 목표 ' + Math.round(pct * 100) + '% 달성">' +
       '<circle cx="44" cy="44" r="' + r + '" fill="none" stroke="var(--ring-track)" stroke-width="10"/>' +
-      (p > 0 ? '<circle cx="44" cy="44" r="' + r + '" fill="none" stroke="var(--green)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (c * p).toFixed(1) + ' ' + c.toFixed(1) + '"/>' : '') +
+      (p > 0 ? '<circle cx="44" cy="44" r="' + r + '" class="ring-val" style="--c:' + c.toFixed(1) + '" fill="none" stroke="var(--green)" stroke-width="10" stroke-linecap="round" stroke-dasharray="' + (c * p).toFixed(1) + ' ' + c.toFixed(1) + '"/>' : '') +
       '</svg>';
   }
 
@@ -389,14 +426,18 @@ function smsSection(b) {
       '<span class="v" style="font-size:15px;' + (!sent && k === next ? 'color:var(--orange-text)' : '') + '">' + (sent ? mdShort(kstDate(sent)) + ' 보냄' : k === next ? '보낼 차례' : '') + '</span></button>';
     if (open) {
       var text = b.sms[k];
-      h += '<div style="padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px">' +
+      h += '<div class="msg-body' + (S.justOpened === b.key + k ? ' open-anim' : '') + '" style="padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px">' +
         '<div class="bubble">' + esc(text) + '</div>' +
         (k === 'confirm' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
         (k === 'guide' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
-        (k === 'dayBefore' ? '<div class="section-f" style="padding:0">이용 안내 이미지는 문자 앱에서 함께 첨부해 주세요.</div>' : '') +
-        '<div class="btn-row"><button class="btn secondary" data-act="copy" data-key="' + esc(b.key) + '" data-kind="' + k + '">복사</button>' +
-        '<a class="btn" data-act="sms" data-key="' + esc(b.key) + '" data-kind="' + k + '" href="' + esc(smsHref(b.phone, text)) + '">' +
-        svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>') + '문자 앱으로 보내기</a></div></div>';
+        (k === 'dayBefore' ? '<div class="section-f" style="padding:0">이용 안내 이미지는 ' + (b.phone ? '문자 앱에서' : (CH[b.channel] || CH.cal).name + ' 메시지에서') + ' 함께 첨부해 주세요.</div>' : '') +
+        (b.phone
+          ? '<div class="btn-row"><button class="btn secondary" data-act="copy" data-key="' + esc(b.key) + '" data-kind="' + k + '">복사</button>' +
+            '<a class="btn" data-act="sms" data-key="' + esc(b.key) + '" data-kind="' + k + '" href="' + esc(smsHref(b.phone, text)) + '">' +
+            svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>') + '문자 앱으로 보내기</a></div>'
+          : '<button class="btn" data-act="copy" data-key="' + esc(b.key) + '" data-kind="' + k + '">' +
+            svgIcon('<rect x="8" y="8" width="12" height="12" rx="2.5"/><path d="M16 8V6.5A2.5 2.5 0 0 0 13.500 4h-7A2.5 2.5 0 0 0 4 6.500v7A2.5 2.5 0 0 0 6.500 16H8"/>') + '멘트 복사</button>') +
+        '</div>';
     }
       });
       h += '</div></section>';
@@ -449,7 +490,8 @@ function smsSection(b) {
           if (b.sms) h += smsSection(b);
           h += '<div class="section-f">결제는 ' + CH[b.channel].name + '에서 끝난 예약입니다.</div>';
         } else {
-          h += '<div class="section-f">' + CH[b.channel].name + ' 일정입니다.' + (b.channel === 'HP' ? ' 아워플레이스는 게스트 전화번호를 주지 않아서, 연락은 아워플레이스 메시지로 해야 합니다.' : ' 연락처는 다음 동기화 때 가져옵니다. 직접 막아둔 시간이면 연락처가 없습니다.') + '</div>';
+          if (b.sms) h += smsSection(b);
+          h += '<div class="section-f">' + CH[b.channel].name + ' 일정입니다.' + (b.channel === 'HP' ? ' 아워플레이스는 게스트 전화번호를 주지 않아서, 멘트를 복사해 아워플레이스 메시지로 직접 보내시면 됩니다.' : ' 연락처는 다음 동기화 때 가져옵니다. 직접 막아둔 시간이면 연락처가 없습니다.') + '</div>';
         }
       } else {
         h += '<div class="list">' + kvRow('내용', b.title || '-') +
@@ -573,7 +615,7 @@ function smsSection(b) {
 
   /* ---------- 로그인 ---------- */
   function renderLogin() {
-    root.innerHTML = '<main class="login"><div class="mark">OBVIO STUDIO</div><h1>운영 앱</h1><p id="login-desc">확인 중…</p>' +
+    root.innerHTML = '<main class="login enter-launch"><img class="login-logo" src="/logo.png" alt="obvio" width="121" height="39"><h1>운영 앱</h1><p id="login-desc">확인 중…</p>' +
       '<form id="login-form" hidden><div class="list"><input id="pw1" type="password" autocomplete="current-password" placeholder="앱 비밀번호" aria-label="앱 비밀번호"></div>' +
       '<div class="list" id="pw2wrap" hidden style="margin-top:10px"><input id="pw2" type="password" autocomplete="new-password" placeholder="비밀번호 확인" aria-label="비밀번호 확인"></div>' +
       '<div class="err" id="login-err"></div><button class="btn" type="submit" id="login-btn">들어가기</button></form></main>';
@@ -620,7 +662,21 @@ function smsSection(b) {
     sheetRoot.innerHTML = '<div class="sheet-dim" data-act="sheet-dim"><div class="sheet" role="dialog" aria-modal="true">' + '<div class="sheet-grab"></div>' + html + '</div></div>';
     if (onMount) onMount(sheetRoot.querySelector('.sheet'));
   }
-  function closeSheet() { sheetRoot.innerHTML = ''; }
+  function closeSheet() {
+    var d = sheetRoot.firstElementChild;
+    if (!d || d.classList.contains('closing')) return;
+    d.classList.add('closing');
+    setTimeout(function () { if (sheetRoot.firstElementChild === d) sheetRoot.innerHTML = ''; }, 240);
+  }
+  /** 되돌리기 어려운 동작 전에 한 번 묻는 시트 */
+  function askSheet(title, desc, okLabel, onOk) {
+    openSheet('<div class="sheet-head"><span></span><span class="title">' + esc(title) + '</span><span></span></div>' +
+      '<p class="section-f" style="margin:0;text-align:center">' + esc(desc) + '</p>' +
+      '<div style="display:flex;flex-direction:column;gap:8px"><button class="btn destructive" id="ask-ok">' + esc(okLabel) + '</button>' +
+      '<button class="btn secondary" data-act="sheet-close">닫기</button></div>', function (sh) {
+      sh.querySelector('#ask-ok').onclick = function () { closeSheet(); onOk(); };
+    });
+  }
 
   function amountField(id, value) {
     return '<div class="list"><input id="' + id + '" class="amount-input" inputmode="numeric" placeholder="0원" aria-label="금액" value="' + (value ? won(value) : '') + '" style="width:100%;border:0;background:transparent;outline:none"></div>';
@@ -735,16 +791,18 @@ function smsSection(b) {
     openSheet('<div class="sheet-head"><span></span><span class="title">' + (kind === 'expense' ? '지출' : '직접 입력 매출') + '</span><button class="r" data-act="sheet-close">완료</button></div>' +
       '<div class="list">' + kvRow('금액', won(x.amount) + '원') + kvRow(kind === 'expense' ? '분류' : '섹터', kind === 'expense' ? x.category : (SECTORS[x.sector] || SECTORS.other).name) +
       kvRow('날짜', md(x.date)) + (x.memo ? kvRow('메모', x.memo) : '') + '</div>' +
-      '<button class="btn danger" id="del">삭제</button>',
+      '<button class="btn danger" id="del" data-label="삭제">삭제</button>',
       function (sh) {
         sh.querySelector('#del').onclick = function () {
-          if (!confirm('삭제할까요?')) return;
+          var db = this;
+          if (!armed(db, '한 번 더 누르면 삭제됩니다')) return;
+          db.disabled = true; db.classList.add('busy');
           call(kind === 'expense' ? 'expenseDel' : 'revenueDel', { id: id }).then(function (r) {
             if (!r.ok) throw new Error();
             var i = list.indexOf(x); if (i >= 0) list.splice(i, 1);
             lsSet(DATA_STORE, JSON.stringify(S.data));
             closeSheet(); render(); toast('삭제했습니다.');
-          }).catch(function () { toast('삭제하지 못했습니다.'); });
+          }).catch(function () { db.disabled = false; db.classList.remove('busy'); toast('삭제하지 못했습니다.'); });
         };
       });
   }
@@ -780,7 +838,7 @@ function smsSection(b) {
           call('pushTest').then(function (r) { toast(r.ok ? '테스트 알림을 보냈습니다.' : '보내지 못했습니다. 알림을 다시 연결해 주세요.'); });
         };
         sh.querySelector('#refresh-all').onclick = function () { closeSheet(); load(); };
-        sh.querySelector('#logout').onclick = function () { if (confirm('로그아웃할까요?')) logout(); };
+        sh.querySelector('#logout').onclick = function () { if (armed(this, '한 번 더 누르면 로그아웃됩니다')) logout(); };
       });
   }
 
@@ -814,8 +872,8 @@ function smsSection(b) {
     if (act === 'sheet-dim') { if (e.target === el) closeSheet(); return; }
     if (act === 'sheet-close') { closeSheet(); return; }
     if (act === 'refresh') { load(true); return; }
-    if (act === 'period') { S.period = el.getAttribute('data-v'); lsSet(PERIOD_STORE, S.period); render(); return; }
-    if (act === 'bview') { S.bookingsView = el.getAttribute('data-v'); render(); return; }
+    if (act === 'period') { S.period = el.getAttribute('data-v'); lsSet(PERIOD_STORE, S.period); render('fade'); return; }
+    if (act === 'bview') { S.bookingsView = el.getAttribute('data-v'); render('fade'); return; }
     if (act === 'settings') { settingsSheet(); return; }
     if (act === 'add-expense') { expenseSheet(); return; }
     if (act === 'sync-go') {
@@ -837,7 +895,10 @@ function smsSection(b) {
     if (act === 'toggle-msg') {
       var k = el.getAttribute('data-k');
       S.openMsg[k] = el.getAttribute('aria-expanded') !== 'true';
-      render(); return;
+      var jo = S.openMsg[k] ? k : null;
+      render(); 
+      if (jo) { var pn = root.querySelector('[data-k="' + jo.replace(/"/g, '') + '"]'); pn = pn && pn.nextElementSibling; if (pn && pn.classList.contains('msg-body')) pn.classList.add('open-anim'); }
+      return;
     }
     var key = el.getAttribute('data-key');
     var b = key && findBooking(key);
@@ -858,21 +919,29 @@ function smsSection(b) {
     }
     if (act === 'confirm' || act === 'unconfirm' || act === 'cancel') {
       var op = act === 'confirm' ? 'confirm' : act === 'unconfirm' ? 'pending' : 'cancel';
-      if (act === 'cancel' && !confirm('이 예약을 취소할까요? 캘린더 일정이 [취소]로 바뀌고 사이트에서 그 시간이 다시 열립니다.')) return;
-      if (act === 'unconfirm' && !confirm('입금 대기로 되돌릴까요? 사이트에서 그 시간이 다시 열립니다.')) return;
-      el.disabled = true;
-      call(op, { eventId: b.eventId }).then(function (r) {
-        if (!r.ok) throw new Error();
-        b.status = op === 'confirm' ? 'confirmed' : op === 'pending' ? 'pending' : 'cancelled';
-        if (op === 'confirm') S.openMsg[b.key + 'confirm'] = true;
-        lsSet(DATA_STORE, JSON.stringify(S.data));
-        render();
-        toast(op === 'confirm' ? '확정했습니다. 사이트에서 이 시간이 막혔습니다.' : op === 'cancel' ? '취소했습니다.' : '입금 대기로 되돌렸습니다.');
-      }).catch(function () { el.disabled = false; toast('처리하지 못했습니다.'); });
+      var run = function () {
+        el.disabled = true; el.classList.add('busy');
+        call(op, { eventId: b.eventId }).then(function (r) {
+          if (!r.ok) throw new Error();
+          b.status = op === 'confirm' ? 'confirmed' : op === 'pending' ? 'pending' : 'cancelled';
+          if (op === 'confirm') S.openMsg[b.key + 'confirm'] = true;
+          lsSet(DATA_STORE, JSON.stringify(S.data));
+          render('fade');
+          toast(op === 'confirm' ? '확정했습니다. 사이트에서 이 시간이 막혔습니다.' : op === 'cancel' ? '취소했습니다.' : '입금 대기로 되돌렸습니다.');
+        }).catch(function () { el.disabled = false; el.classList.remove('busy'); toast('처리하지 못했습니다.'); });
+      };
+      if (act === 'cancel') { askSheet('예약을 취소할까요?', '캘린더 일정이 [취소]로 바뀌고 사이트에서 그 시간이 다시 열립니다.', '예약 취소', run); return; }
+      if (act === 'unconfirm') { askSheet('입금 대기로 되돌릴까요?', '사이트에서 그 시간이 다시 열립니다.', '입금 대기로 되돌리기', run); return; }
+      run();
     }
   });
 
-  window.addEventListener('hashchange', function () { render(); window.scrollTo(0, 0); });
+  window.addEventListener('hashchange', function () {
+    if (S.lastRoute) S.scroll[S.lastRoute] = window.scrollY || 0;
+    render();
+    // 상세에서 돌아오면 보던 위치로, 그 외에는 맨 위로
+    window.scrollTo(0, S.lastAnim === 'pop' ? (S.scroll[S.lastRoute] || 0) : 0);
+  });
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState === 'visible' && S.key && S.data && Date.now() - (S.data.now || 0) > 60000) load(true);
   });

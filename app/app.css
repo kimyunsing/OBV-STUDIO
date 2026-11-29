@@ -208,7 +208,7 @@ a { color: var(--blue); text-decoration: none; }
   width: 100%; max-width: 560px; max-height: calc(100dvh - env(safe-area-inset-top, 0px) - 12px); overflow-y: auto;
   background: var(--bg); border-radius: 14px 14px 0 0;
   padding: 8px 16px calc(env(safe-area-inset-bottom, 0px) + 20px);
-  display: flex; flex-direction: column; gap: 18px; animation: up 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+  display: flex; flex-direction: column; gap: 18px; animation: up 0.38s cubic-bezier(0.2, 0.9, 0.25, 1);
 }
 .sheet-grab { width: 36px; height: 5px; border-radius: 3px; background: var(--chev); align-self: center; }
 .sheet-head { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; }
@@ -216,7 +216,11 @@ a { color: var(--blue); text-decoration: none; }
 .sheet-head button { background: none; border: 0; color: var(--blue); font-size: 17px; padding: 8px 0; }
 .sheet-head .l { justify-self: start; }
 .sheet-head .r { justify-self: end; font-weight: 600; }
-@keyframes up { from { transform: translateY(40px); opacity: 0.4; } to { transform: none; opacity: 1; } }
+@keyframes up { from { transform: translateY(100%); } to { transform: none; } }
+@keyframes down { to { transform: translateY(100%); } }
+@keyframes fade-out { to { opacity: 0; } }
+.sheet-dim.closing { animation: fade-out 0.24s ease both; pointer-events: none; }
+.sheet-dim.closing .sheet { animation: down 0.24s cubic-bezier(0.4, 0, 0.8, 0.4) both; }
 @keyframes fade { from { opacity: 0; } to { opacity: 1; } }
 
 /* 폼 */
@@ -236,11 +240,14 @@ a { color: var(--blue); text-decoration: none; }
   position: fixed; left: 50%; bottom: calc(env(safe-area-inset-bottom, 0px) + 96px); transform: translateX(-50%); z-index: 30;
   background: rgba(30, 30, 30, 0.92); color: #FFFFFF; font-size: 15px; padding: 10px 16px; border-radius: 20px; max-width: 90vw; text-align: center;
 }
+.toast { opacity: 0; transform: translate(-50%, 10px) scale(0.96); transition: opacity 0.22s ease, transform 0.26s cubic-bezier(0.2, 0.9, 0.3, 1); }
+.toast.show { opacity: 1; transform: translate(-50%, 0) scale(1); }
 .toast[hidden] { display: none; }
 
 /* 로그인 */
 .login { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; gap: 20px; padding: 24px; max-width: 420px; margin: 0 auto; }
-.login .mark { font-size: 13px; font-weight: 700; letter-spacing: 0.3em; text-align: center; }
+.login-logo { height: 26px; width: auto; align-self: center; }
+@media (prefers-color-scheme: dark) { .login-logo, .splash img { filter: invert(1); } }
 .login h1 { margin: 0; font-size: 28px; text-align: center; }
 .login p { margin: 0; color: var(--sub); text-align: center; font-size: 15px; line-height: 1.5; }
 .login .list input { width: 100%; border: 0; background: transparent; padding: 14px 16px; font-size: 17px; outline: none; }
@@ -251,4 +258,63 @@ a { color: var(--blue); text-decoration: none; }
 
 @media (min-width: 700px) {
   .screen { padding-left: 24px; padding-right: 24px; }
+}
+
+/* ---------- 모션 ---------- */
+/* 누르는 느낌 */
+.btn, .circle-btn, .chips button, .link-btn, .navbar .back, .sheet-head button {
+  transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease, background-color 0.2s ease, color 0.2s ease;
+  touch-action: manipulation; -webkit-user-select: none; user-select: none;
+}
+.btn:active, .chips button:active { transform: scale(0.97); opacity: 0.82; }
+.circle-btn:active { transform: scale(0.9); opacity: 0.7; }
+.link-btn:active, .navbar .back:active, .sheet-head button:active { opacity: 0.4; }
+.row { transition: background-color 0.25s ease; touch-action: manipulation; }
+.row:active { transition-duration: 0s; }
+.seg button { transition: background-color 0.22s ease, box-shadow 0.22s ease, transform 0.15s ease; touch-action: manipulation; }
+.seg button:active { transform: scale(0.97); }
+.tabbar a { transition: color 0.2s ease; touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+.tabbar a svg { transition: transform 0.3s cubic-bezier(0.3, 1.6, 0.5, 1); }
+.tabbar a:active svg { transform: scale(0.86); }
+.tabbar a.on svg { animation: tab-pop 0.34s cubic-bezier(0.3, 1.5, 0.5, 1); }
+@keyframes tab-pop { from { transform: scale(0.82); } to { transform: none; } }
+.btn.destructive { background: var(--red); }
+.btn.armed { background: var(--red); color: #FFFFFF; }
+.btn.busy { pointer-events: none; opacity: 0.75; }
+.btn.busy svg { display: none; }
+.btn.busy::before { content: ''; width: 18px; height: 18px; border-radius: 50%; border: 2.5px solid currentColor; border-right-color: transparent; animation: spin 0.7s linear infinite; }
+
+/* 화면 전환 */
+@keyframes rise { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes soft { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes push { from { opacity: 0; transform: translateX(44px); } to { opacity: 1; transform: none; } }
+@keyframes pop { from { opacity: 0; transform: translateX(-30px); } to { opacity: 1; transform: none; } }
+.enter-push { animation: push 0.36s cubic-bezier(0.2, 0.85, 0.25, 1) backwards; }
+.enter-pop { animation: pop 0.32s cubic-bezier(0.2, 0.85, 0.25, 1) backwards; }
+.enter-tab > * { animation: soft 0.3s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.enter-tab > :nth-child(n+3) { animation-delay: 0.04s; }
+.enter-tab > :nth-child(n+5) { animation-delay: 0.08s; }
+.enter-fade > :not(.lt):not(.seg):not(.navbar) { animation: soft 0.26s ease backwards; }
+.enter-launch > * { animation: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; animation-delay: 0.1s; }
+.enter-launch > :nth-child(2) { animation-delay: 0.16s; }
+.enter-launch > :nth-child(3) { animation-delay: 0.22s; }
+.enter-launch > :nth-child(4) { animation-delay: 0.28s; }
+.enter-launch > :nth-child(5) { animation-delay: 0.34s; }
+.enter-launch > :nth-child(n+6) { animation-delay: 0.4s; }
+@keyframes ring-draw { from { stroke-dasharray: 0 var(--c); } }
+@keyframes bar-grow { from { transform: scaleX(0); } }
+.enter-launch .ring-val, .enter-tab .ring-val, .enter-fade .ring-val { animation: ring-draw 0.9s cubic-bezier(0.3, 0.7, 0.2, 1) 0.2s backwards; }
+.enter-launch .stack, .enter-tab .stack, .enter-fade .stack { animation: bar-grow 0.7s cubic-bezier(0.3, 0.7, 0.2, 1) 0.15s backwards; transform-origin: left center; }
+.msg-body.open-anim { animation: soft 0.28s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; }
+.tabbar { transition: transform 0.3s cubic-bezier(0.2, 0.85, 0.25, 1), opacity 0.2s ease; }
+
+/* 시작 화면 */
+.splash { position: fixed; inset: 0; z-index: 50; background: var(--bg); display: flex; align-items: center; justify-content: center; transition: opacity 0.4s ease, visibility 0s linear 0.4s; }
+.splash img { height: 34px; width: auto; animation: splash-in 0.6s cubic-bezier(0.2, 0.8, 0.2, 1) both; transition: transform 0.4s cubic-bezier(0.4, 0, 0.2, 1); }
+.splash.out { opacity: 0; visibility: hidden; }
+.splash.out img { transform: scale(1.08); }
+@keyframes splash-in { from { opacity: 0; transform: scale(0.94); } to { opacity: 1; transform: none; } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
 }
