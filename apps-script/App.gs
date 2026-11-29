@@ -1,0 +1,390 @@
+/**
+ * OBVIO 운영 앱용 API — 앱(아이폰 홈 화면 웹앱)이 이 스크립트에 POST로 요청합니다.
+ *  body: { action: 'app', op: '...', k: '<앱 비밀번호>', ... }
+ * 데이터: 기본 캘린더(사이트 예약) + 예약 기록 시트 + 'OBVIO 외부예약' 캘린더(스클·아워) + 시트의 지출/직접 매출/문자 기록 탭
+ */
+var APP_TABS = {
+  expense: { name: '지출', headers: ['ID', '날짜', '분류', '금액', '메모', '입력 시각'] },
+  revenue: { name: '직접 매출', headers: ['ID', '날짜', '섹터', '금액', '내용', '연결 예약', '입력 시각'] },
+  sms: { name: '문자 기록', headers: ['예약 키', '문자', '보낸 시각'] },
+  push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] }
+};
+var APP_DEFAULT_GOAL = 8000000;
+var STUDIO_ADDRESS = '서울 송파구 올림픽로10길 50, 2층';
+
+function appPost_(b) {
+  var props = PropertiesService.getScriptProperties();
+  if (b.op === 'status') return { ok: true, hasKey: !!props.getProperty('APP_KEY_HASH') };
+  if (b.op === 'init') {
+    var lock = LockService.getScriptLock();
+    lock.waitLock(10000);
+    try {
+      if (props.getProperty('APP_KEY_HASH')) return { ok: false, error: 'exists' };
+      if (!b.newKey || String(b.newKey).length < 4) return { ok: false, error: 'short' };
+      props.setProperty('APP_KEY_HASH', appHash_(b.newKey));
+      return { ok: true };
+    } finally { lock.releaseLock(); }
+  }
+  var cache = CacheService.getScriptCache();
+  var fails = Number(cache.get('app_fail') || 0);
+  if (fails >= 12) return { ok: false, error: 'locked', message: '비밀번호를 여러 번 틀려 잠시 잠겼습니다. 10분 뒤 다시 시도해 주세요.' };
+  if (!appKeyOk_(b.k)) { cache.put('app_fail', String(fails + 1), 600); return { ok: false, error: 'auth' }; }
+  switch (b.op) {
+    case 'data': return appData_(b.from, b.to);
+    case 'confirm': return appSetStatus_(b.eventId, '[확정]');
+    case 'pending': return appSetStatus_(b.eventId, '[신청]');
+    case 'cancel': return appSetStatus_(b.eventId, '[취소]');
+    case 'smsSent': appAppend_('sms', [String(b.key), String(b.kind), new Date()]); return { ok: true };
+    case 'expenseAdd': return appAddRow_('expense', [b.date, b.category, Number(b.amount) || 0, b.memo || '']);
+    case 'expenseDel': return appDelRow_('expense', b.id);
+    case 'revenueAdd': return appAddRow_('revenue', [b.date, b.sector, Number(b.amount) || 0, b.memo || '', b.link || '']);
+    case 'revenueDel': return appDelRow_('revenue', b.id);
+    case 'settings':
+      if (b.goal != null) props.setProperty('APP_GOAL', String(Math.max(0, Number(b.goal) || 0)));
+      return { ok: true, settings: appSettings_() };
+    case 'changeKey':
+      if (!b.newKey || String(b.newKey).length < 4) return { ok: false, error: 'short' };
+      props.setProperty('APP_KEY_HASH', appHash_(b.newKey));
+      return { ok: true };
+    case 'pushSub': return appPushSub_(b.sub);
+    case 'pushUnsub': return appPushUnsub_(b.endpoint);
+    case 'pushTest': return appPushTest_();
+  }
+  return { ok: false, error: 'op' };
+}
+
+function appHash_(k) {
+  return Utilities.base64Encode(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, 'obvio-app:' + k, Utilities.Charset.UTF_8));
+}
+function appKeyOk_(k) {
+  var h = PropertiesService.getScriptProperties().getProperty('APP_KEY_HASH');
+  return !!(h && k && appHash_(k) === h);
+}
+function appSettings_() {
+  var g = PropertiesService.getScriptProperties().getProperty('APP_GOAL');
+  return { goal: g == null ? APP_DEFAULT_GOAL : Number(g), vapidPublic: PropertiesService.getScriptProperties().getProperty('APP_VAPID_PUBLIC') || '' };
+}
+
+/* ---------- 시트 탭 ---------- */
+function appTab_(key) {
+  var t = APP_TABS[key];
+  var ss = getSheet_().getParent();
+  var sh = ss.getSheetByName(t.name);
+  if (!sh) {
+    sh = ss.insertSheet(t.name);
+    sh.appendRow(t.headers);
+    sh.setFrozenRows(1);
+  }
+  return sh;
+}
+function appAppend_(key, row) { appTab_(key).appendRow(row); }
+function appAddRow_(key, cells) {
+  var id = Utilities.getUuid().slice(0, 8);
+  appTab_(key).appendRow([id].concat(cells).concat([new Date()]));
+  return { ok: true, id: id };
+}
+function appDelRow_(key, id) {
+  var sh = appTab_(key);
+  var vals = sh.getDataRange().getValues();
+  for (var i = vals.length - 1; i >= 1; i--) {
+    if (String(vals[i][0]) === String(id)) { sh.deleteRow(i + 1); return { ok: true }; }
+  }
+  return { ok: false, error: 'notfound' };
+}
+function appRows_(key) {
+  var sh = appTab_(key);
+  var vals = sh.getDataRange().getValues();
+  return vals.slice(1);
+}
+function appDateStr_(v) {
+  if (v instanceof Date) return Utilities.formatDate(v, 'Asia/Seoul', 'yyyy-MM-dd');
+  return String(v || '').slice(0, 10);
+}
+
+/* ---------- 예약 상태 변경 (캘린더 제목 앞 [신청]/[확정]/[취소]) ---------- */
+function appSetStatus_(eventId, prefix) {
+  var ev = getStudioCalendar_().getEventById(eventId);
+  if (!ev) return { ok: false, error: 'notfound' };
+  var t = String(ev.getTitle() || '').replace(/^\[(신청|확정|취소)\]\s*/, '');
+  ev.setTitle(prefix + ' ' + t);
+  try {
+    ev.setColor(prefix === '[확정]' ? CalendarApp.EventColor.GREEN : prefix === '[취소]' ? CalendarApp.EventColor.GRAY : CalendarApp.EventColor.YELLOW);
+  } catch (ignore) {}
+  return { ok: true, title: ev.getTitle() };
+}
+
+/* ---------- 데이터 묶음 ---------- */
+function appData_(from, to) {
+  var today = kstToday_();
+  if (!isDateStr_(from)) from = today.slice(0, 8) + '01';
+  if (!isDateStr_(to)) to = addDays_(today, 90);
+  var startMs = kstMidnightMs_(from), endMs = kstMidnightMs_(addDays_(to, 1));
+
+  // 시트 예약 기록: 예약번호 → 행
+  var sh = getSheet_();
+  var vals = sh.getDataRange().getValues();
+  var disp = sh.getDataRange().getDisplayValues();
+  var rowById = {};
+  for (var i = 1; i < vals.length; i++) {
+    var id = String(vals[i][1] || '').trim();
+    if (id) rowById[id] = { v: vals[i], d: disp[i] };
+  }
+
+  // 직접 입력한 금액(연결 예약) / 직접 매출
+  var linked = {}, revenues = [];
+  appRows_('revenue').forEach(function (r) {
+    var item = { id: String(r[0]), date: appDateStr_(r[1]), sector: String(r[2]), amount: Number(r[3]) || 0, memo: String(r[4] || ''), link: String(r[5] || '') };
+    if (item.link) linked[item.link] = item; else revenues.push(item);
+  });
+  var sms = {};
+  appRows_('sms').forEach(function (r) {
+    var k = String(r[0]) + '|' + String(r[1]);
+    sms[k] = r[2] instanceof Date ? r[2].getTime() : Date.now();
+  });
+
+  var bookings = [];
+  getStudioCalendar_().getEvents(new Date(startMs), new Date(endMs)).forEach(function (ev) {
+    var title = String(ev.getTitle() || '');
+    var m = title.match(/^\[(신청|확정|취소)\]/);
+    if (!m) return; // [신청]/[확정]/[취소]가 없는 개인 일정은 앱으로 보내지 않음
+    var status = { '신청': 'pending', '확정': 'confirmed', '취소': 'cancelled' }[m[1]];
+    var desc = String(ev.getDescription() || '');
+    var rid = (desc.match(/예약번호:\s*(OB[0-9A-Z-]+)/) || [])[1];
+    var s = ev.isAllDayEvent() ? kstMidnightMs_(appDateStr_(ev.getAllDayStartDate())) : ev.getStartTime().getTime();
+    var e = ev.isAllDayEvent() ? kstMidnightMs_(appDateStr_(ev.getAllDayEndDate())) : ev.getEndTime().getTime();
+    var b = { eventId: ev.getId(), status: status, title: title.replace(/^\[(신청|확정|취소)\]\s*/, ''), start: s, end: e, date: kstDateOf_(s) };
+    if (rid && rowById[rid]) {
+      var v = appRowToV_(rowById[rid], s, e);
+      b.key = 'site:' + rid;
+      b.channel = 'site';
+      b.sector = v.type === 'profile' ? 'shoot' : 'rental';
+      b.id = rid; b.name = v.name; b.phone = v.phone; b.email = v.email;
+      b.typeLabel = typeLabel_(v); b.guests = v.type === 'rental' ? guestText_(v) : '';
+      b.price = v.price; b.supply = v.supply; b.vat = v.vat;
+      b.pay = v.pay === 'card' ? '카드' : '계좌이체'; b.cust = v.cust === 'business' ? '사업자' : '개인';
+      b.receipt = v.pay === 'card' ? (v.cust === 'business' ? '매출전표' : '') :
+        v.cust === 'business' ? (v.taxInvoice ? '세금계산서 발행' : '세금계산서 미발행') :
+        (v.cashReceipt ? '현금영수증 ' + v.receiptNo : '현금영수증 미발행');
+      b.purpose = v.purpose; b.car = v.car; b.memo = v.memo; b.when = whenText_(v);
+      try {
+        var t = smsTemplates_(v);
+        b.sms = { guide: t.guide, confirm: t.confirm, dayBefore: appDayBeforeText_(v), note: t.note };
+      } catch (err) { b.smsError = String(err); }
+    } else {
+      b.key = 'cal:' + ev.getId();
+      b.channel = 'cal';
+      b.sector = 'rental';
+      b.when = appWhen_(s, e);
+    }
+    var ln = linked[b.key];
+    if (ln) { b.manualAmount = ln.amount; b.manualId = ln.id; if (ln.sector) b.sector = ln.sector; }
+    b.smsSent = {};
+    ['guide', 'confirm', 'dayBefore'].forEach(function (k) { if (sms[b.key + '|' + k]) b.smsSent[k] = sms[b.key + '|' + k]; });
+    bookings.push(b);
+  });
+
+  // 스페이스클라우드 · 아워플레이스 (외부예약 캘린더)
+  var xid = PropertiesService.getScriptProperties().getProperty('EXT_CAL_ID');
+  var xc = xid ? CalendarApp.getCalendarById(xid) : null;
+  if (xc) xc.getEvents(new Date(startMs), new Date(endMs)).forEach(function (ev) {
+    var src = ev.getTag('extSrc');
+    var k = 'ext:' + (ev.getTag('extKey') || ev.getId());
+    var s = ev.getStartTime().getTime(), e = ev.getEndTime().getTime();
+    var b = {
+      key: k, eventId: ev.getId(), channel: src === 'HP' ? 'HP' : 'SC', sector: 'rental', status: 'confirmed',
+      title: String(ev.getTitle() || '').replace(/^\[(스클|아워)\]\s*/, ''), start: s, end: e, date: kstDateOf_(s), when: appWhen_(s, e), smsSent: {}
+    };
+    var ln = linked[k];
+    if (ln) { b.manualAmount = ln.amount; b.manualId = ln.id; }
+    bookings.push(b);
+  });
+  bookings.sort(function (a, b) { return a.start - b.start; });
+
+  var expenses = appRows_('expense').map(function (r) {
+    return { id: String(r[0]), date: appDateStr_(r[1]), category: String(r[2] || ''), amount: Number(r[3]) || 0, memo: String(r[4] || '') };
+  }).filter(function (x) { return x.date >= from && x.date <= to; });
+  revenues = revenues.filter(function (x) { return x.date >= from && x.date <= to; });
+
+  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, settings: appSettings_() };
+}
+
+function appWhen_(s, e) {
+  var tz = 'Asia/Seoul';
+  var d = new Date(s);
+  var md = Utilities.formatDate(d, tz, 'M/d') + '(' + DAY_NAMES[Number(Utilities.formatDate(d, tz, 'u')) % 7] + ')';
+  var sameDay = Utilities.formatDate(new Date(e - 1), tz, 'yyyyMMdd') === Utilities.formatDate(d, tz, 'yyyyMMdd');
+  var endTxt = Utilities.formatDate(new Date(e), tz, 'HH:mm');
+  if (sameDay && endTxt === '00:00') endTxt = '24:00';
+  if (!sameDay) endTxt = Utilities.formatDate(new Date(e - 1), tz, 'M/d') + ' ' + (endTxt === '00:00' ? '24:00' : endTxt);
+  return md + ' ' + Utilities.formatDate(d, tz, 'HH:mm') + '–' + endTxt;
+}
+
+/** 시트 행 + 캘린더 시간 → 예약 객체(v). 시간은 캘린더가 기준 */
+function appRowToV_(row, sMs, eMs) {
+  var r = row.v, d = row.d;
+  var date = kstDateOf_(sMs);
+  var v = {
+    id: String(r[1]), date: date, dow: dowOf_(date), name: String(d[9] || ''), phone: String(d[10] || '').replace(/^'/, ''), email: String(d[11] || ''),
+    purpose: String(d[12] || ''), car: String(d[13] || ''), memo: String(d[14] || ''),
+    startMin: Math.round((sMs - kstMidnightMs_(date)) / 60000), endMin: Math.round((eMs - kstMidnightMs_(date)) / 60000)
+  };
+  var kind = String(d[3] || '');
+  if (kind.indexOf(CONFIG.PROFILE.label) === 0) {
+    v.type = 'profile';
+    v.tier = CONFIG.PROFILE.tiers.filter(function (t) { return kind.indexOf(t.name) >= 0; })[0] || { name: kind.replace(CONFIG.PROFILE.label, '').trim(), concepts: 1 };
+    v.guests = 1;
+  } else if (kind.indexOf(CONFIG.EXHIBIT.label) === 0) {
+    v.type = 'exhibit';
+    var rest = kind.replace(CONFIG.EXHIBIT.label, '').trim();
+    v.plan = CONFIG.EXHIBIT.plans.filter(function (p) { return (p.label || p.days + '일') === rest; })[0] ||
+      { days: Math.max(1, Math.round((eMs - sMs) / 86400000)), label: rest };
+    v.endDate = addDays_(date, v.plan.days - 1);
+    v.guests = 0;
+  } else {
+    v.type = 'rental';
+    v.fullDay = kind.indexOf('종일') >= 0;
+    v.guests = v.fullDay ? 0 : (parseInt(d[7], 10) || 0);
+    if (!v.fullDay) {
+      var hours = Math.round((v.endMin - v.startMin) / 60);
+      v.nightHours = nightHours_(CONFIG.RENTAL, v.startMin, hours);
+      v.dayHours = hours - v.nightHours;
+    }
+  }
+  v.pay = String(d[15] || '').indexOf('카드') >= 0 ? 'card' : 'transfer';
+  v.cust = String(d[18] || '') === '사업자' ? 'business' : 'personal';
+  var tax = String(d[16] || '');
+  if (tax === '발행') v.taxInvoice = true; else if (tax === '미발행') v.taxInvoice = false;
+  var cr = String(d[21] || '');
+  if (cr.indexOf('발행') === 0) { v.cashReceipt = true; v.receiptNo = cr.replace(/^발행\s*'?/, '').trim(); }
+  else if (cr === '미발행') v.cashReceipt = false;
+  v.price = Number(r[8]) || 0;
+  v.supply = r[19] === '' || r[19] == null ? v.price : Number(r[19]) || 0;
+  v.vat = Number(r[20]) || 0;
+  v.priceText = won_(v.price) + (v.vat ? ' (이용료 ' + won_(v.supply) + ' + 부가세 ' + won_(v.vat) + ')' : '');
+  return v;
+}
+
+/** 이용 전날 안내 문자 */
+function appDayBeforeText_(v) {
+  var when = whenText_(v);
+  var lines = ['안녕하세요, OBVIO STUDIO입니다 :)', ''];
+  if (v.type === 'profile') {
+    lines.push('내일 ' + when + ' 프로필 촬영 관련하여 안내드립니다.', '');
+    lines.push('- 주소: ' + STUDIO_ADDRESS);
+    lines.push('- 촬영 관련 안내는 함께 보내드리는 이미지를 확인 부탁드립니다.');
+  } else {
+    lines.push('내일 ' + when + ' 예약 관련하여 이용 안내드립니다.', '');
+    lines.push('- 주소: ' + STUDIO_ADDRESS);
+    lines.push('- 출입 비밀번호와 이용 수칙은 함께 보내드리는 이미지를 확인 부탁드립니다.');
+  }
+  lines.push('', '이용 중 궁금하신 점은 언제든 이 번호로 편하게 연락 주시기 바랍니다.', '감사합니다.');
+  return lines.join('\n');
+}
+
+/* ---------- 알림 기기(웹 푸시 구독) ---------- */
+function appPushSub_(sub) {
+  if (!sub || !sub.endpoint) return { ok: false, error: 'invalid' };
+  appPushUnsub_(sub.endpoint);
+  appAppend_('push', [sub.endpoint, JSON.stringify(sub), new Date()]);
+  return { ok: true };
+}
+function appPushUnsub_(endpoint) {
+  var sh = appTab_('push');
+  var vals = sh.getDataRange().getValues();
+  for (var i = vals.length - 1; i >= 1; i--) if (String(vals[i][0]) === String(endpoint)) sh.deleteRow(i + 1);
+  return { ok: true };
+}
+
+/** 내일(한국 시간) 예약 요약 */
+function appTomorrow_() {
+  var t = addDays_(kstToday_(), 1);
+  var d = appData_(t, t);
+  return d.bookings.filter(function (b) {
+    return b.date === t && b.status !== 'cancelled';
+  }).map(function (b) {
+    return { when: b.when, name: b.name || b.title, channel: b.channel, status: b.status, needDayBefore: b.channel === 'site' && !b.smsSent.dayBefore };
+  });
+}
+
+/* ---------- 전날 오전 11시 알림 (앱 푸시, 등록된 기기가 없으면 메일) ---------- */
+function appRemindSetup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'appRemind') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('appRemind').timeBased().atHour(11).nearMinute(0).everyDays(1).inTimezone('Asia/Seoul').create();
+}
+var APP_PUSH_URL = 'https://obviostudio.site/api/app-push';
+
+/**
+ * 푸시용 키 만들기 — 한 번만 실행.
+ * 비공개 키는 이 스크립트 안에서 무작위로 만들어 스크립트 속성에만 보관하고,
+ * 공개 키는 사이트의 /api/app-push 가 계산해 줍니다.
+ */
+function appVapidSetup() {
+  var props = PropertiesService.getScriptProperties();
+  var priv = props.getProperty('APP_VAPID_PRIVATE');
+  if (!priv) {
+    var seed = Utilities.getUuid() + Utilities.getUuid() + Utilities.getUuid() + Date.now();
+    priv = Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, seed)).replace(/=+$/, '');
+    props.setProperty('APP_VAPID_PRIVATE', priv);
+  }
+  var res = UrlFetchApp.fetch(APP_PUSH_URL, { method: 'post', contentType: 'application/json', muteHttpExceptions: true, payload: JSON.stringify({ op: 'pub', priv: priv }) });
+  var out = JSON.parse(res.getContentText() || '{}');
+  if (!out.publicKey) throw new Error('공개 키를 받지 못했습니다: HTTP ' + res.getResponseCode());
+  props.setProperty('APP_VAPID_PUBLIC', out.publicKey);
+  console.log('푸시 준비 완료 (공개 키 길이 ' + out.publicKey.length + ')');
+}
+
+function appRemind() {
+  var list = appTomorrow_();
+  if (!list.length) return;
+  var name = { site: '사이트', SC: '스페이스클라우드', HP: '아워플레이스', cal: '캘린더' };
+  var need = list.filter(function (b) { return b.needDayBefore; }).length;
+  var title = '내일 예약 ' + list.length + '건';
+  var body = list.map(function (b) { return b.when.replace(/^\S+\s/, '') + ' ' + b.name + ' · ' + name[b.channel]; }).join('\n') +
+    (need ? '\n전날 안내 문자 ' + need + '건 보낼 차례입니다.' : '');
+  var sent = appPushAll_(title, body, '/app/#/bookings');
+  if (!sent) {
+    var lines = list.map(function (b) {
+      return '· ' + b.when + '  ' + b.name + ' (' + name[b.channel] + ')' + (b.status === 'pending' ? ' · 입금 대기' : '') + (b.needDayBefore ? ' · 전날 문자 보낼 차례' : '');
+    });
+    MailApp.sendEmail(notifyEmail_(), '[OBVIO] ' + title, '내일 예약입니다.\n\n' + lines.join('\n') + '\n\n전날 안내 문자는 앱 > 예약에서 보내실 수 있습니다.');
+  }
+}
+
+/** 등록된 모든 기기에 푸시. 보낸 기기 수를 돌려줌 */
+function appPushAll_(title, body, url) {
+  var key = PropertiesService.getScriptProperties().getProperty('APP_VAPID_PRIVATE');
+  var subs = appRows_('push').map(function (r) { try { return JSON.parse(r[1]); } catch (e) { return null; } }).filter(Boolean);
+  if (!key || !subs.length) return 0;
+  try {
+    var res = UrlFetchApp.fetch(APP_PUSH_URL, {
+      method: 'post', contentType: 'application/json', muteHttpExceptions: true,
+      payload: JSON.stringify({ op: 'send', priv: key, subs: subs, title: title, body: body, url: url || '/app/' })
+    });
+    var out = JSON.parse(res.getContentText() || '{}');
+    (out.gone || []).forEach(function (ep) { appPushUnsub_(ep); });
+    return out.sent || 0;
+  } catch (err) {
+    console.warn('푸시 실패: ' + err);
+    return 0;
+  }
+}
+
+/** 앱 설정 화면의 '테스트 알림' */
+function appPushTest_() {
+  var n = appPushAll_('OBVIO 알림 테스트', '알림이 잘 도착했습니다.', '/app/');
+  return { ok: n > 0, sent: n };
+}
+
+/** 진단용: 앱 데이터가 잘 만들어지는지 (개인정보는 로그에 남기지 않음) */
+function appDebug() {
+  var t = kstToday_();
+  var d = appData_(t.slice(0, 8) + '01', addDays_(t, 60));
+  var by = {}, smsOk = 0, smsErr = [];
+  d.bookings.forEach(function (b) {
+    by[b.channel + '/' + b.status] = (by[b.channel + '/' + b.status] || 0) + 1;
+    if (b.sms) smsOk++; if (b.smsError) smsErr.push(b.id + ': ' + b.smsError);
+  });
+  console.log('예약 ' + d.bookings.length + '건 ' + JSON.stringify(by) + ' · 문자 양식 ' + smsOk + '건 · 지출 ' + d.expenses.length + ' · 직접매출 ' + d.revenues.length);
+  if (smsErr.length) console.log('문자 오류: ' + smsErr.join(' | '));
+  console.log('내일: ' + appTomorrow_().length + '건');
+}
