@@ -516,7 +516,7 @@ function appPlatformSync_(rows, replaceHpMonths) {
       if (!ch || !isDateStr_(date) || !no) return;
       var key = ch + ':' + no;
       keep[key] = true;
-      var row = [key, ch, "'" + no, "'" + date, "'" + String(r.time || '').slice(0, 20), Math.max(0, Math.round(Number(r.gross) || 0)), Math.max(0, Math.round(Number(r.fee) || 0)), String(r.status || '').slice(0, 20), now,
+      var row = [key, ch, "'" + no, "'" + date, "'" + String(r.time || (old[key] && old[key][4]) || '').replace(/^'/, '').slice(0, 40), Math.max(0, Math.round(Number(r.gross) || 0)), Math.max(0, Math.round(Number(r.fee) || 0)), String(r.status || '').slice(0, 20), now,
         String(r.name || (old[key] && old[key][9]) || '').slice(0, 40), "'" + String(r.phone || (old[key] && old[key][10]) || '').replace(/[^0-9+-]/g, '').slice(0, 20)];
       if (idx[key]) { sh.getRange(idx[key], 1, 1, row.length).setValues([row]); updated++; }
       else { sh.appendRow(row); idx[key] = sh.getLastRow(); added++; }

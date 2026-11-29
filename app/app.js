@@ -325,21 +325,27 @@
   function heatData() {
     var now = Date.now(), fromMs = now - 90 * DAY, grid = [], r, c;
     for (r = 0; r < 7; r++) { grid.push([]); for (c = 0; c < 9; c++) grid[r].push(0); }
+    var seen = {}; // 같은 시간을 두 채널에서 세지 않도록 날짜·시각별로 한 번만
     var add = function (s, e) {
       if (s < fromMs || s > now) return;
       for (var t = s; t < e && t < s + 3 * DAY; t += 3600000) {
         var d = new Date(t + 9 * 3600000), hr = d.getUTCHours();
-        if (hr < 6) continue;
+        if (hr < 6 || seen[t]) continue;
+        seen[t] = 1;
         grid[(d.getUTCDay() + 6) % 7][Math.floor((hr - 6) / 2)]++;
       }
     };
     var n = 0;
     (S.data.bookings || []).forEach(function (b) { if (b.channel === 'site' && b.status === 'confirmed') { add(b.start, b.end); n++; } });
     (S.data.platform || []).forEach(function (p) {
-      if (p.channel !== 'SC' || /취소/.test(p.status)) return;
-      var m = String(p.time).match(/^(\d{1,2})\s*~\s*(\d{1,2})/); if (!m) return;
-      var s = Date.parse(p.date + 'T00:00:00+09:00') + Number(m[1]) * 3600000, hrs = Number(m[2]) - Number(m[1]); if (hrs <= 0) hrs += 24;
-      add(s, s + hrs * 3600000); n++;
+      if (/취소/.test(p.status) || !p.time) return;
+      var any = false;
+      String(p.time).split(',').forEach(function (seg) {
+        var m = seg.match(/^\s*(\d{1,2})\s*~\s*(\d{1,2})/); if (!m) return;
+        var s = Date.parse(p.date + 'T00:00:00+09:00') + Number(m[1]) * 3600000, hrs = Number(m[2]) - Number(m[1]); if (hrs <= 0) hrs += 24;
+        add(s, s + hrs * 3600000); any = true;
+      });
+      if (any) n++;
     });
     return { grid: grid, n: n };
   }
@@ -359,7 +365,7 @@
     var quiet = dayTot.indexOf(Math.min.apply(null, dayTot)), busy = dayTot.indexOf(Math.max.apply(null, dayTot));
     h += '<div class="hr" style="margin-top:6px"></div><div class="pair"><div><span class="k">가장 붐비는 시간</span><span class="n">' + names[best[0]] + ' ' + (6 + best[1] * 2) + '~' + (8 + best[1] * 2) + '시</span></div>' +
       '<div><span class="k">붐비는 요일 · 한가한 요일</span><span class="n">' + names[busy] + ' · ' + names[quiet] + '</span></div></div></div>' +
-      '<p class="section-f">진할수록 예약이 많이 찬 시간입니다. 사이트 확정 예약과 스페이스클라우드 예약 ' + hd.n + '건 기준이며, 아워플레이스는 시간 정보가 없어 빠져 있습니다.</p></section>';
+      '<p class="section-f">진할수록 예약이 많이 찬 시간입니다. 사이트·스페이스클라우드·아워플레이스 예약 ' + hd.n + '건(아워플레이스는 날짜 단위) 기준입니다.</p></section>';
     return h;
   }
   function channelSection(sm, pr) {
@@ -757,7 +763,7 @@ function smsSection(b) {
         else bad++;
       } else if (p[0] === 'HP' && p.length >= 3) {
         d = p[1].replace(/\./g, '-'); var net = Number(p[2].replace(/\D/g, ''));
-        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && net) { g = Math.round(net / 0.9); rows.push({ channel: 'HP', no: 'D' + d, date: d, time: '', gross: g, fee: g - net, status: '정산 기준' }); }
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && net) { g = Math.round(net / 0.9); rows.push({ channel: 'HP', no: 'D' + d, date: d, time: /^[\d~,\s]+$/.test(p[3] || '') ? p[3].replace(/\s/g, '') : '', gross: g, fee: g - net, status: '정산 기준' }); }
         else bad++;
       } else if (p[0] === 'AD' && p.length >= 5) {
         // AD|날짜|상태|지출($)|프로필 방문|도달|노출|잔액($)
