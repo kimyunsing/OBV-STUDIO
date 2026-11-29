@@ -306,7 +306,10 @@
 
   function statusBadge(b) {
     if (b.status === 'cancelled') return '<span class="badge gray">취소</span>';
-    if (b.channel === 'SC' || b.channel === 'HP') return '<span class="badge blue">' + CH[b.channel].short + '</span>';
+    if (b.channel === 'SC' || b.channel === 'HP') {
+      if (b.sms && b.date === addDays(today(), 1) && !b.smsSent.dayBefore) return '<span class="badge orange">전날 문자</span>';
+      return '<span class="badge blue">' + CH[b.channel].short + '</span>';
+    }
     if (b.channel === 'site') {
       if (b.status === 'pending') return '<span class="badge orange">' + (b.pay === '카드' ? '결제 대기' : '입금 대기') + '</span>';
       var t = today();
@@ -318,6 +321,7 @@
 
   function bookingTitle(b) {
     if (b.channel === 'site') return b.name + ' · ' + b.typeLabel + (b.guests ? ' ' + b.guests : '');
+    if (b.name) return b.name + ' · ' + (b.title || '예약');
     return b.title || '예약';
   }
 
@@ -361,6 +365,36 @@
     return 'sms:' + n + (ios ? '&' : '?') + 'body=' + encodeURIComponent(text);
   }
 
+function smsSection(b) {
+  var h = '';
+  var order = ['guide', 'confirm', 'dayBefore'].filter(function (k) { return b.sms[k]; });
+      var next = order.filter(function (k) { return !b.smsSent[k]; })[0];
+      if (b.status === 'pending' && next !== 'guide') next = null;
+      h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">고객 문자</h2><div class="list">';
+      order.forEach(function (k) {
+    var sent = b.smsSent[k];
+    var open = S.openMsg[b.key + k] != null ? S.openMsg[b.key + k] : k === next;
+    var label = k === 'confirm' ? (b.channel !== 'site' ? '예약 확정 인사' : b.pay === '카드' ? '결제 확인' : '입금 확인') : MSG[k];
+    h += '<button class="row" data-act="toggle-msg" data-k="' + esc(b.key + k) + '" aria-expanded="' + open + '" style="--inset:46px">' +
+      (sent ? CHECK : '<span class="dot"><i class="' + (k === next ? '' : 'gray') + '"></i></span>') +
+      '<span class="grow"><span class="t' + (k === next ? ' b' : '') + '">' + label + '</span></span>' +
+      '<span class="v" style="font-size:15px;' + (!sent && k === next ? 'color:var(--orange-text)' : '') + '">' + (sent ? mdShort(kstDate(sent)) + ' 보냄' : k === next ? '보낼 차례' : '') + '</span></button>';
+    if (open) {
+      var text = b.sms[k];
+      h += '<div style="padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px">' +
+        '<div class="bubble">' + esc(text) + '</div>' +
+        (k === 'confirm' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
+        (k === 'guide' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
+        (k === 'dayBefore' ? '<div class="section-f" style="padding:0">이용 안내 이미지는 문자 앱에서 함께 첨부해 주세요.</div>' : '') +
+        '<div class="btn-row"><button class="btn secondary" data-act="copy" data-key="' + esc(b.key) + '" data-kind="' + k + '">복사</button>' +
+        '<a class="btn" data-act="sms" data-key="' + esc(b.key) + '" data-kind="' + k + '" href="' + esc(smsHref(b.phone, text)) + '">' +
+        svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>') + '문자 앱으로 보내기</a></div></div>';
+    }
+      });
+      h += '</div></section>';
+    return h;
+  }
+
   function bookingScreen(key) {
     var b = findBooking(key);
     var back = '<nav class="navbar"><button class="back" data-act="back">' + svgIcon('<path d="M10 2L2 10l8 8"/>').replace('viewBox="0 0 24 24"', 'viewBox="0 0 12 20"') + '예약</button><span class="title">예약 상세</span><span></span></nav>';
@@ -389,31 +423,7 @@
       }
 
       if (b.sms) {
-        var order = ['guide', 'confirm', 'dayBefore'];
-        var next = order.filter(function (k) { return !b.smsSent[k]; })[0];
-        if (b.status === 'pending' && next !== 'guide') next = null;
-        h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">고객 문자</h2><div class="list">';
-        order.forEach(function (k) {
-          var sent = b.smsSent[k];
-          var open = S.openMsg[b.key + k] != null ? S.openMsg[b.key + k] : k === next;
-          var label = k === 'confirm' ? (b.pay === '카드' ? '결제 확인' : '입금 확인') : MSG[k];
-          h += '<button class="row" data-act="toggle-msg" data-k="' + esc(b.key + k) + '" aria-expanded="' + open + '" style="--inset:46px">' +
-            (sent ? CHECK : '<span class="dot"><i class="' + (k === next ? '' : 'gray') + '"></i></span>') +
-            '<span class="grow"><span class="t' + (k === next ? ' b' : '') + '">' + label + '</span></span>' +
-            '<span class="v" style="font-size:15px;' + (!sent && k === next ? 'color:var(--orange-text)' : '') + '">' + (sent ? mdShort(kstDate(sent)) + ' 보냄' : k === next ? '보낼 차례' : '') + '</span></button>';
-          if (open) {
-            var text = b.sms[k];
-            h += '<div style="padding:4px 16px 16px;display:flex;flex-direction:column;gap:12px">' +
-              '<div class="bubble">' + esc(text) + '</div>' +
-              (k === 'confirm' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
-              (k === 'guide' && b.sms.note ? '<div class="msg-note">' + esc(b.sms.note) + '</div>' : '') +
-              (k === 'dayBefore' ? '<div class="section-f" style="padding:0">이용 안내 이미지는 문자 앱에서 함께 첨부해 주세요.</div>' : '') +
-              '<div class="btn-row"><button class="btn secondary" data-act="copy" data-key="' + esc(b.key) + '" data-kind="' + k + '">복사</button>' +
-              '<a class="btn" data-act="sms" data-key="' + esc(b.key) + '" data-kind="' + k + '" href="' + esc(smsHref(b.phone, text)) + '">' +
-              svgIcon('<path d="M21 12a8 8 0 0 1-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1 1 21 12z"/>') + '문자 앱으로 보내기</a></div></div>';
-          }
-        });
-        h += '</div></section>';
+        h += smsSection(b);
       } else if (b.smsError) {
         h += '<div class="section-f">문자 양식을 만들지 못했습니다: ' + esc(b.smsError) + '</div>';
       }
@@ -424,8 +434,15 @@
       if (b.channel === 'SC' || b.channel === 'HP') {
         var pm = (S.data.platform || []).filter(function (p) { return p.channel === b.channel && p.date === b.date && !/취소/.test(p.status); });
         h += '<div class="list">' + kvRow('내용', b.title || '-') +
-          kvRow('결제 금액', pm.length === 1 ? won(pm[0].gross) + '원 (수수료 ' + won(pm[0].fee) + '원)' : pm.length ? '매출 탭에서 확인' : '아직 수집 전이거나 직접 막아둔 시간') + '</div>';
-        h += '<div class="section-f">' + CH[b.channel].name + ' 일정입니다. 고객 연락과 결제는 ' + CH[b.channel].name + '에서 진행됩니다.</div>';
+          kvRow('결제 금액', b.price ? won(b.price) + '원' : pm.length === 1 ? won(pm[0].gross) + '원 (수수료 ' + won(pm[0].fee) + '원)' : pm.length ? '매출 탭에서 확인' : '아직 수집 전이거나 직접 막아둔 시간') + '</div>';
+        if (b.phone) {
+          h += '<div class="list"><div class="row"><span class="grow"><span class="t">' + esc(b.name || '예약자') + '</span><span class="s">' + esc(b.phone) + '</span></span>' +
+            '<a class="circle-btn" href="tel:' + esc(String(b.phone).replace(/[^\d+]/g, '')) + '" aria-label="전화" style="background:var(--blue-soft)">' + svgIcon('<path d="M5 3h4l2 5-2.5 1.5a11 11 0 0 0 6 6L16 13l5 2v4a2 2 0 0 1-2 2A16 16 0 0 1 3 5a2 2 0 0 1 2-2z"/>') + '</a></div></div>';
+          if (b.sms) h += smsSection(b);
+          h += '<div class="section-f">결제는 ' + CH[b.channel].name + '에서 끝난 예약입니다.</div>';
+        } else {
+          h += '<div class="section-f">' + CH[b.channel].name + ' 일정입니다.' + (b.channel === 'HP' ? ' 아워플레이스는 게스트 전화번호를 주지 않아서, 연락은 아워플레이스 메시지로 해야 합니다.' : ' 연락처는 다음 동기화 때 가져옵니다. 직접 막아둔 시간이면 연락처가 없습니다.') + '</div>';
+        }
       } else {
         h += '<div class="list">' + kvRow('내용', b.title || '-') +
           kvRow('금액', b.manualAmount != null ? won(b.manualAmount) + '원' : '입력 필요') + '</div>';
@@ -513,7 +530,7 @@
       if (p[0] === 'SC' && p.length >= 5) {
         d = p[2].replace(/\./g, '-'); g = Number(p[4].replace(/\D/g, ''));
         var cancelled = /취소/.test(p[5] || '');
-        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d+$/.test(p[1]) && g) rows.push({ channel: 'SC', no: p[1], date: d, time: p[3], gross: g, fee: cancelled ? 0 : Math.round(g / 11), status: p[5] || '' });
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d+$/.test(p[1]) && g) rows.push({ channel: 'SC', no: p[1], date: d, time: p[3], gross: g, fee: cancelled ? 0 : Math.round(g / 11), status: p[5] || '', name: p[6] || '', phone: p[7] || '' });
         else bad++;
       } else if (p[0] === 'HP' && p.length >= 3) {
         d = p[1].replace(/\./g, '-'); var net = Number(p[2].replace(/\D/g, ''));
@@ -533,7 +550,7 @@
         '<div class="row"><span class="grow"><span class="s">막아야 할 시간이 없습니다.</span></span></div>') + '</div>' +
       '<p class="section-f">확정된 사이트 예약과 아워플레이스 예약 중, 스페이스클라우드 캘린더에 아직 안 막힌 시간입니다.</p></section>';
     h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">금액 가져오기</h2>' +
-      '<div class="list"><div class="field" style="align-items:flex-start"><textarea id="sync-in" rows="8" aria-label="가져올 내용" placeholder="SC|예약번호|2026.11.28|18~21|138,000|이용완료&#10;HPMONTH|2026-11&#10;HP|2026-11-27|324,000" style="min-height:170px;font-size:14px;font-family:ui-monospace,Menlo,monospace"></textarea></div></div>' +
+      '<div class="list"><div class="field" style="align-items:flex-start"><textarea id="sync-in" rows="8" aria-label="가져올 내용" placeholder="SC|예약번호|2026.11.28|18~21|138,000|이용완료|이름|연락처&#10;HPMONTH|2026-11&#10;HP|2026-11-27|324,000" style="min-height:170px;font-size:14px;font-family:ui-monospace,Menlo,monospace"></textarea></div></div>' +
       '<button class="btn" data-act="sync-go" id="sync-go">가져오기</button><div class="section-f" id="sync-out">' +
       (S.data.platformAt ? '마지막 수집 ' + esc(mdShort(kstDate(S.data.platformAt)) + ' ' + hm(S.data.platformAt)) + ' · 저장된 건 ' + (S.data.platform || []).length + '건' : '아직 수집한 적이 없습니다.') + '</div>' +
       '<p class="section-f">SC 줄은 결제 금액(수수료 1/11 자동 계산), HP 줄은 아워플레이스 캘린더의 날짜별 정산 금액(수수료 10% 역산)입니다.</p></section>';

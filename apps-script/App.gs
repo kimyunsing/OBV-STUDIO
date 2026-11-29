@@ -8,7 +8,7 @@ var APP_TABS = {
   revenue: { name: '직접 매출', headers: ['ID', '날짜', '섹터', '금액', '내용', '연결 예약', '입력 시각'] },
   sms: { name: '문자 기록', headers: ['예약 키', '문자', '보낸 시각'] },
   push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] },
-  platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각'] }
+  platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각', '이름', '연락처'] }
 };
 var APP_DEFAULT_GOAL = 8000000;
 var STUDIO_ADDRESS = '서울 송파구 올림픽로10길 50, 2층';
@@ -185,6 +185,15 @@ function appData_(from, to) {
     bookings.push(b);
   });
 
+  var platform = appRows_('platform').map(function (r) {
+    return { key: String(r[0]), channel: String(r[1]), no: String(r[2]), date: appDateStr_(r[3]), time: String(r[4] || ''), gross: Number(r[5]) || 0, fee: Number(r[6]) || 0, status: String(r[7] || ''), name: String(r[9] || ''), phone: String(r[10] || ''), at: r[8] instanceof Date ? r[8].getTime() : 0 };
+  });
+  var platformAt = platform.reduce(function (m, x) { return Math.max(m, x.at); }, 0);
+  var platformAll = platform;
+  platform = platform.filter(function (x) { return x.date >= from && x.date <= to; }).map(function (x) {
+    return { key: x.key, channel: x.channel, no: x.no, date: x.date, time: x.time, gross: x.gross, fee: x.fee, status: x.status };
+  });
+
   // 스페이스클라우드 · 아워플레이스 (외부예약 캘린더)
   var xid = PropertiesService.getScriptProperties().getProperty('EXT_CAL_ID');
   var xc = xid ? CalendarApp.getCalendarById(xid) : null;
@@ -198,6 +207,21 @@ function appData_(from, to) {
     };
     var ln = linked[k];
     if (ln) { b.manualAmount = ln.amount; b.manualId = ln.id; }
+    if (src !== 'HP') {
+      // 실제 스페이스클라우드 예약이면(호스트센터에서 읽어 온 예약과 날짜·시작 시각이 같으면) 예약자 연락처와 문자 양식을 붙임
+      var hour = Number(Utilities.formatDate(new Date(s), 'Asia/Seoul', 'H'));
+      var pm = platformAll.filter(function (p) {
+        return p.channel === 'SC' && p.date === b.date && !/취소/.test(p.status) && Number(String(p.time).split('~')[0]) === hour;
+      })[0];
+      if (pm) {
+        b.id = pm.no; b.price = pm.gross;
+        if (pm.phone) {
+          b.name = pm.name; b.phone = pm.phone;
+          b.sms = { confirm: appPlatformConfirmText_('스페이스클라우드', b.when), dayBefore: appPlatformDayBeforeText_(b.when) };
+        }
+      }
+    }
+    ['confirm', 'dayBefore'].forEach(function (kk) { if (sms[b.key + '|' + kk]) b.smsSent[kk] = sms[b.key + '|' + kk]; });
     bookings.push(b);
   });
   // 스페이스클라우드에 아직 안 막힌 시간: 확정된 사이트 예약·아워플레이스 예약 중, 그 시간을 덮는 스클 일정이 없는 것
@@ -221,11 +245,6 @@ function appData_(from, to) {
   });
   bookings.sort(function (a, b) { return a.start - b.start; });
 
-  var platform = appRows_('platform').map(function (r) {
-    return { key: String(r[0]), channel: String(r[1]), no: String(r[2]), date: appDateStr_(r[3]), time: String(r[4] || ''), gross: Number(r[5]) || 0, fee: Number(r[6]) || 0, status: String(r[7] || ''), at: r[8] instanceof Date ? r[8].getTime() : 0 };
-  });
-  var platformAt = platform.reduce(function (m, x) { return Math.max(m, x.at); }, 0);
-  platform = platform.filter(function (x) { return x.date >= from && x.date <= to; });
 
   var expenses = appRows_('expense').map(function (r) {
     return { id: String(r[0]), date: appDateStr_(r[1]), category: String(r[2] || ''), amount: Number(r[3]) || 0, memo: String(r[4] || '') };
@@ -291,6 +310,22 @@ function appRowToV_(row, sMs, eMs) {
   return v;
 }
 
+/** 플랫폼(스페이스클라우드) 예약자에게 보내는 문자 */
+function appPlatformConfirmText_(platformName, when) {
+  return ['안녕하세요, OBVIO STUDIO입니다 :)', '',
+    platformName + '로 예약해 주신 ' + when + ' 예약 확인되어 인사드립니다.',
+    'OBVIO STUDIO를 찾아주셔서 진심으로 감사드립니다.', '',
+    '이용 수칙과 출입 비밀번호 등 상세 안내는 이용 전날 별도로 전달드릴 예정입니다.', '',
+    '촬영 준비하시면서 궁금하신 점은 언제든 이 번호로 편하게 말씀 주시기 바랍니다.', '감사합니다.'].join('\n');
+}
+function appPlatformDayBeforeText_(when) {
+  return ['안녕하세요, OBVIO STUDIO입니다 :)', '',
+    '내일 ' + when + ' 예약 관련하여 이용 안내드립니다.', '',
+    '- 주소: ' + STUDIO_ADDRESS,
+    '- 출입 비밀번호와 이용 수칙은 함께 보내드리는 이미지를 확인 부탁드립니다.', '',
+    '이용 중 궁금하신 점은 언제든 이 번호로 편하게 연락 주시기 바랍니다.', '감사합니다.'].join('\n');
+}
+
 /** 이용 전날 안내 문자 */
 function appDayBeforeText_(v) {
   var when = whenText_(v);
@@ -329,7 +364,7 @@ function appTomorrow_() {
   return d.bookings.filter(function (b) {
     return b.date === t && b.status !== 'cancelled';
   }).map(function (b) {
-    return { when: b.when, name: b.name || b.title, channel: b.channel, status: b.status, needDayBefore: b.channel === 'site' && !b.smsSent.dayBefore };
+    return { when: b.when, name: b.name || b.title, channel: b.channel, status: b.status, needDayBefore: !!b.sms && !b.smsSent.dayBefore };
   });
 }
 
@@ -437,16 +472,18 @@ function appPlatformSync_(rows, replaceHpMonths) {
   lock.waitLock(20000);
   try {
     var sh = appTab_('platform');
+    sh.getRange(1, 1, 1, APP_TABS.platform.headers.length).setValues([APP_TABS.platform.headers]);
     var vals = sh.getDataRange().getValues();
-    var idx = {}, keep = {}, added = 0, updated = 0, removed = 0, now = new Date();
-    for (var i = 1; i < vals.length; i++) idx[String(vals[i][0])] = i + 1;
+    var idx = {}, old = {}, keep = {}, added = 0, updated = 0, removed = 0, now = new Date();
+    for (var i = 1; i < vals.length; i++) { idx[String(vals[i][0])] = i + 1; old[String(vals[i][0])] = vals[i]; }
     rows.forEach(function (r) {
       var ch = r.channel === 'HP' ? 'HP' : r.channel === 'SC' ? 'SC' : null;
       var date = String(r.date || ''), no = String(r.no || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 40);
       if (!ch || !isDateStr_(date) || !no) return;
       var key = ch + ':' + no;
       keep[key] = true;
-      var row = [key, ch, "'" + no, "'" + date, "'" + String(r.time || '').slice(0, 20), Math.max(0, Math.round(Number(r.gross) || 0)), Math.max(0, Math.round(Number(r.fee) || 0)), String(r.status || '').slice(0, 20), now];
+      var row = [key, ch, "'" + no, "'" + date, "'" + String(r.time || '').slice(0, 20), Math.max(0, Math.round(Number(r.gross) || 0)), Math.max(0, Math.round(Number(r.fee) || 0)), String(r.status || '').slice(0, 20), now,
+        String(r.name || (old[key] && old[key][9]) || '').slice(0, 40), "'" + String(r.phone || (old[key] && old[key][10]) || '').replace(/[^0-9+-]/g, '').slice(0, 20)];
       if (idx[key]) { sh.getRange(idx[key], 1, 1, row.length).setValues([row]); updated++; }
       else { sh.appendRow(row); idx[key] = sh.getLastRow(); added++; }
     });
