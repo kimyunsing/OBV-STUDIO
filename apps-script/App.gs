@@ -198,6 +198,15 @@ function appData_(from, to) {
     if (ln) { b.manualAmount = ln.amount; b.manualId = ln.id; }
     bookings.push(b);
   });
+  // 다른 채널 예약을 막으려고 스페이스클라우드·아워플레이스에 직접 넣어둔 일정(같은 시간)은 중복이라 뺌
+  bookings = bookings.filter(function (x) {
+    if (x.channel !== 'SC' && x.channel !== 'HP') return true;
+    return !bookings.some(function (o) {
+      if (o === x || o.status === 'cancelled') return false;
+      var real = o.channel === 'site' || o.channel === 'cal' || (x.channel === 'SC' && o.channel === 'HP');
+      return real && x.start >= o.start && x.end <= o.end;
+    });
+  });
   bookings.sort(function (a, b) { return a.start - b.start; });
 
   var expenses = appRows_('expense').map(function (r) {
