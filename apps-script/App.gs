@@ -14,6 +14,7 @@ var APP_TABS = {
 var APP_DEFAULT_GOAL = 8000000;
 var APP_DEFAULT_FX = 1360;              // 광고비(달러)를 원화 지출로 바꿀 때 쓰는 환율 — 앱 설정에서 바꿀 수 있음
 var APP_AD_EXPENSE_FROM = '2026-12-01'; // 이 날짜부터 광고비를 지출에 자동으로 넣음 (그 전은 직접 입력분 사용)
+var APP_SHOOT_PARTNER = 0.6;            // 프로필·룩북 촬영 매출 중 사진작가 몫 (매출 기준 60%)
 var STUDIO_ADDRESS = '서울 송파구 올림픽로10길 50, 2층';
 
 function appPost_(b) {
@@ -70,7 +71,7 @@ function appKeyOk_(k) {
 function appSettings_() {
   var g = PropertiesService.getScriptProperties().getProperty('APP_GOAL');
   var fx = Number(PropertiesService.getScriptProperties().getProperty('APP_FX')) || APP_DEFAULT_FX;
-  return { goal: g == null ? APP_DEFAULT_GOAL : Number(g), fx: fx, adExpenseFrom: APP_AD_EXPENSE_FROM, vapidPublic: PropertiesService.getScriptProperties().getProperty('APP_VAPID_PUBLIC') || '' };
+  return { goal: g == null ? APP_DEFAULT_GOAL : Number(g), shootPartner: APP_SHOOT_PARTNER, fx: fx, adExpenseFrom: APP_AD_EXPENSE_FROM, vapidPublic: PropertiesService.getScriptProperties().getProperty('APP_VAPID_PUBLIC') || '' };
 }
 
 /* ---------- 시트 탭 ---------- */
@@ -179,6 +180,7 @@ function appData_(from, to) {
       b.key = 'site:' + rid;
       b.channel = 'site';
       b.sector = v.type === 'profile' ? 'shoot' : 'rental';
+      b.created = row.v[0] instanceof Date ? row.v[0].getTime() : 0;
       b.id = rid; b.name = v.name; b.phone = v.phone; b.email = v.email;
       b.typeLabel = typeLabel_(v); b.guests = v.type === 'rental' ? guestText_(v) : '';
       b.price = v.price; b.supply = v.supply; b.vat = v.vat;
@@ -427,6 +429,7 @@ function appVapidSetup() {
 }
 
 function appRemind() {
+  try { if (Utilities.formatDate(new Date(), 'Asia/Seoul', 'd') === '1') appMonthlyReport(); } catch (err) { Logger.log('월 결산 실패: ' + err); }
   var list = appTomorrow_();
   if (!list.length) return;
   var name = { site: '사이트', SC: '스페이스클라우드', HP: '아워플레이스', cal: '캘린더' };
@@ -561,4 +564,53 @@ function appAdsSync_(r) {
     sh.appendRow(row);
     return { ok: true, added: 1 };
   } finally { lock.releaseLock(); }
+}
+
+/* ---------- 월 결산 (매달 1일 오전 알림) ---------- */
+function appMonthSummary_(ym) {
+  var from = ym + '-01';
+  var p = ym.split('-');
+  var to = Utilities.formatDate(new Date(Date.UTC(Number(p[0]), Number(p[1]), 0, 3)), 'Asia/Seoul', 'yyyy-MM-dd');
+  var d = appData_(from, to), st = d.settings;
+  var by = { '사이트': 0, '스페이스클라우드': 0, '아워플레이스': 0, '기타': 0 }, rev = 0, fee = 0, shoot = 0;
+  d.bookings.forEach(function (b) {
+    if (b.date < from || b.date > to || b.status !== 'confirmed') return;
+    var a = b.manualAmount != null ? b.manualAmount : (b.channel === 'site' ? (b.price || 0) : null);
+    if (a == null || (b.channel !== 'site' && b.channel !== 'cal')) return;
+    rev += a; by[b.channel === 'site' ? '사이트' : '기타'] += a;
+    if (b.sector === 'shoot') shoot += a;
+  });
+  d.revenues.forEach(function (r) { rev += r.amount; by['기타'] += r.amount; if (r.sector === 'shoot') shoot += r.amount; });
+  d.platform.forEach(function (x) {
+    if (/취소/.test(x.status) || !x.gross) return;
+    rev += x.gross; by[x.channel === 'HP' ? '아워플레이스' : '스페이스클라우드'] += x.gross; fee += x.fee || 0;
+  });
+  var exp = d.expenses.reduce(function (m, x) { return m + x.amount; }, 0) + fee + Math.round(shoot * st.shootPartner);
+  var adUsd = 0;
+  d.ads.forEach(function (a) { if (a.date >= st.adExpenseFrom && a.date >= from && a.date <= to) adUsd += a.spend; });
+  exp += Math.round(adUsd * st.fx);
+  return { ym: ym, rev: rev, exp: exp, net: rev - exp, by: by };
+}
+function appMonthlyReport() {
+  var now = new Date();
+  var last = new Date(now.getTime() - 3 * 86400000);            // 1일 기준 3일 전 = 지난달
+  var prev = new Date(last.getFullYear(), last.getMonth(), -3); // 그 전달
+  var a = appMonthSummary_(Utilities.formatDate(last, 'Asia/Seoul', 'yyyy-MM'));
+  var b = appMonthSummary_(Utilities.formatDate(prev, 'Asia/Seoul', 'yyyy-MM'));
+  var w = function (n) { return Math.round(n).toString().replace(/\B(?=(\d{3})+(?!\d))/g, ',') + '원'; };
+  var diff = b.rev ? Math.round((a.rev - b.rev) / b.rev * 100) : null;
+  var top = Object.keys(a.by).sort(function (x, y) { return a.by[y] - a.by[x]; })[0];
+  var m = Number(a.ym.slice(5)) + '월';
+  var title = m + ' 결산 · 순이익 ' + w(a.net);
+  var body = '매출 ' + w(a.rev) + ' · 지출 ' + w(a.exp) +
+    (diff == null ? '' : '\n전월 대비 매출 ' + (diff >= 0 ? '+' : '') + diff + '%') +
+    (a.by[top] ? '\n가장 큰 채널: ' + top + ' ' + w(a.by[top]) : '');
+  var sent = appPushAll_(title, body, '/app/#/');
+  if (!sent) MailApp.sendEmail(notifyEmail_(), '[OBVIO] ' + title, body + '\n\n채널별: ' + Object.keys(a.by).map(function (k) { return k + ' ' + w(a.by[k]); }).join(' / ') + '\n\n자세한 내용은 앱 > 요약 > 지난 달에서 보실 수 있습니다.');
+  return title + ' | ' + body;
+}
+/** 편집기에서 실행해 월 결산 계산을 확인 (알림은 보내지 않음) */
+function appMonthDebug() {
+  var ym = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM');
+  Logger.log(JSON.stringify(appMonthSummary_(ym)));
 }

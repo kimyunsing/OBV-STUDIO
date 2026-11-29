@@ -202,8 +202,9 @@
     var st = (S.data && S.data.settings) || {}, fx = st.fx || 1360, adFrom = st.adExpenseFrom || '2026-12-01', adUsd = 0;
     ((S.data && S.data.ads) || []).forEach(function (a) { if (a.date >= adFrom && a.date >= pr.from && a.date <= pr.to) adUsd += a.spend || 0; });
     var adTotal = Math.round(adUsd * fx);
-    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0) + (rv.fees || 0) + adTotal;
-    return { adTotal: adTotal, adUsd: adUsd, fx: fx, feeTotal: rv.fees || 0, total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
+    var shootShare = Math.round((bySector.shoot || 0) * (st.shootPartner == null ? 0.6 : st.shootPartner));
+    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0) + (rv.fees || 0) + adTotal + shootShare;
+    return { shootShare: shootShare, adTotal: adTotal, adUsd: adUsd, fx: fx, feeTotal: rv.fees || 0, total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
   }
 
   /* ---------- 화면 ---------- */
@@ -220,11 +221,11 @@
     var rid = r.name + '/' + r.arg;
     var anim = kind || '';
     if (S.data) {
-      if (!anim && S.lastRoute !== rid) anim = S.lastRoute == null ? 'launch' : r.name === 'booking' ? 'push' : S.lastName === 'booking' ? 'pop' : 'tab';
+      if (!anim && S.lastRoute !== rid) anim = S.lastRoute == null ? 'launch' : (r.name === 'booking' || r.name === 'insights') ? 'push' : (S.lastName === 'booking' || S.lastName === 'insights') ? 'pop' : 'tab';
       S.lastRoute = rid; S.lastName = r.name;
     }
     var tab = { home: 'home', bookings: 'bookings', booking: 'bookings', revenue: 'revenue', expenses: 'expenses' }[r.name] || 'home';
-    tabbar.hidden = r.name === 'booking';
+    tabbar.hidden = r.name === 'booking' || r.name === 'insights';
     Array.prototype.forEach.call(tabbar.querySelectorAll('a'), function (a) {
       var on = a.getAttribute('data-tab') === tab;
       a.classList.toggle('on', on);
@@ -232,6 +233,7 @@
     });
     if (!S.data) { root.innerHTML = loadingScreen(); hideSplash(); return; }
     if (r.name === 'booking') root.innerHTML = bookingScreen(r.arg);
+    else if (r.name === 'insights') root.innerHTML = insightsScreen();
     else if (r.name === 'bookings') root.innerHTML = bookingsScreen();
     else if (r.name === 'revenue') root.innerHTML = revenueScreen();
     else if (r.name === 'expenses') root.innerHTML = expensesScreen();
@@ -297,6 +299,130 @@
       '<div class="legend">' + parts.map(function (p) { return '<span><i style="background:' + p[2] + '"></i>' + p[1] + ' ' + Math.round(p[3] / sm.total * 100) + '%</span>'; }).join('') + '</div>';
   }
 
+  /* ---------- 목표 페이스 ---------- */
+  function itemDate(it) { return (it.b || it.r || it.p || {}).date || ''; }
+  function paceCard(sm, goal) {
+    var t = today(), days = Number(monthEnd(t).slice(8)), dnum = Number(t.slice(8)), left = days - dnum + 1;
+    var remain = goal - sm.net;
+    var earned = sm.rv.items.reduce(function (m, it) { return m + (itemDate(it) <= t ? it.amount : 0); }, 0);
+    var projRev = Math.max(sm.total, earned / dnum * days);
+    var projNet = Math.round(projRev - sm.expTotal - (projRev - sm.total) * (sm.total ? (sm.feeTotal + sm.shootShare) / sm.total : 0));
+    var gp = Math.max(0, Math.min(100, sm.net / goal * 100)), mp = dnum / days * 100;
+    var bar = function (label, pct, color) {
+      return '<div style="display:flex;align-items:center;gap:10px"><span class="k" style="width:76px;font-size:12px;color:var(--sub)">' + label + '</span>' +
+        '<div class="stack" style="flex:1"><span style="width:' + pct.toFixed(1) + '%;background:' + color + '"></span></div>' +
+        '<span style="width:38px;text-align:right;font-size:12px;color:var(--sub)">' + Math.round(pct) + '%</span></div>';
+    };
+    return '<section class="card" aria-label="목표 페이스"><div class="lt-text"><span class="total-label">' + (remain > 0 ? '목표까지' : '목표 달성') + '</span>' +
+      '<span class="total-num" style="font-size:28px;line-height:34px">' + (remain > 0 ? won(remain) + '<small>원 남음</small>' : '+' + won(-remain) + '<small>원 초과</small>') + '</span>' +
+      (remain > 0 ? '<span class="section-f" style="padding:0">남은 ' + left + '일 · 하루 ' + won(remain / left) + '원씩 필요</span>' : '') + '</div>' +
+      bar('목표 달성', gp, 'var(--green)') + bar('한 달 경과', mp, 'var(--chev)') +
+      '<div class="hr"></div><div class="pair"><div><span class="k">지금 속도면 월말 순이익</span><span class="n ' + (projNet >= goal ? 'pos' : '') + '">약 ' + won(Math.round(projNet / 10000) * 10000) + '원</span></div>' +
+      '<div><span class="k">목표 대비</span><span class="n ' + (projNet >= goal ? 'pos' : 'neg') + '">' + (projNet >= goal ? '+' : '−') + won(Math.round(Math.abs(projNet - goal) / 10000) * 10000) + '원</span></div></div></section>';
+  }
+
+  /* ---------- 분석 ---------- */
+  function heatData() {
+    var now = Date.now(), fromMs = now - 90 * DAY, grid = [], r, c;
+    for (r = 0; r < 7; r++) { grid.push([]); for (c = 0; c < 9; c++) grid[r].push(0); }
+    var add = function (s, e) {
+      if (s < fromMs || s > now) return;
+      for (var t = s; t < e && t < s + 3 * DAY; t += 3600000) {
+        var d = new Date(t + 9 * 3600000), hr = d.getUTCHours();
+        if (hr < 6) continue;
+        grid[(d.getUTCDay() + 6) % 7][Math.floor((hr - 6) / 2)]++;
+      }
+    };
+    var n = 0;
+    (S.data.bookings || []).forEach(function (b) { if (b.channel === 'site' && b.status === 'confirmed') { add(b.start, b.end); n++; } });
+    (S.data.platform || []).forEach(function (p) {
+      if (p.channel !== 'SC' || /취소/.test(p.status)) return;
+      var m = String(p.time).match(/^(\d{1,2})\s*~\s*(\d{1,2})/); if (!m) return;
+      var s = Date.parse(p.date + 'T00:00:00+09:00') + Number(m[1]) * 3600000, hrs = Number(m[2]) - Number(m[1]); if (hrs <= 0) hrs += 24;
+      add(s, s + hrs * 3600000); n++;
+    });
+    return { grid: grid, n: n };
+  }
+  function heatSection() {
+    var hd = heatData(), g = hd.grid, max = 0, best = null, r, c;
+    for (r = 0; r < 7; r++) for (c = 0; c < 9; c++) if (g[r][c] > max) { max = g[r][c]; best = [r, c]; }
+    var names = ['월', '화', '수', '목', '금', '토', '일'];
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">예약 히트맵 · 최근 90일</h2><div class="card" style="gap:6px">';
+    if (!max) return h + '<span class="section-f" style="padding:0">아직 표시할 예약이 없습니다.</span></div></section>';
+    h += '<div class="heat"><span></span>' + [6, 8, 10, 12, 14, 16, 18, 20, 22].map(function (x) { return '<span class="hh">' + x + '</span>'; }).join('');
+    for (r = 0; r < 7; r++) {
+      h += '<span class="hd">' + names[r] + '</span>';
+      for (c = 0; c < 9; c++) h += '<i title="' + names[r] + ' ' + (6 + c * 2) + '시 · ' + g[r][c] + '시간" style="opacity:' + (g[r][c] ? (0.18 + 0.82 * g[r][c] / max).toFixed(2) : 0.07) + ';background:' + (g[r][c] ? 'var(--blue)' : 'var(--faint)') + '"></i>';
+    }
+    h += '</div>';
+    var dayTot = g.map(function (row) { return row.reduce(function (a, x) { return a + x; }, 0); });
+    var quiet = dayTot.indexOf(Math.min.apply(null, dayTot)), busy = dayTot.indexOf(Math.max.apply(null, dayTot));
+    h += '<div class="hr" style="margin-top:6px"></div><div class="pair"><div><span class="k">가장 붐비는 시간</span><span class="n">' + names[best[0]] + ' ' + (6 + best[1] * 2) + '~' + (8 + best[1] * 2) + '시</span></div>' +
+      '<div><span class="k">붐비는 요일 · 한가한 요일</span><span class="n">' + names[busy] + ' · ' + names[quiet] + '</span></div></div></div>' +
+      '<p class="section-f">진할수록 예약이 많이 찬 시간입니다. 사이트 확정 예약과 스페이스클라우드 예약 ' + hd.n + '건 기준이며, 아워플레이스는 시간 정보가 없어 빠져 있습니다.</p></section>';
+    return h;
+  }
+  function channelSection(sm, pr) {
+    var rows = { site: { n: 0, g: 0, f: 0 }, SC: { n: 0, g: 0, f: 0 }, HP: { n: 0, g: 0, f: 0 } };
+    sm.rv.items.forEach(function (it) {
+      var x = rows[it.channel]; if (!x || it.sector !== 'rental') return;
+      x.n++; x.g += it.amount; x.f += (it.p && it.p.fee) || 0;
+    });
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">채널별 실수령 · ' + esc(pr.label) + '</h2><div class="list">';
+    ['site', 'SC', 'HP'].forEach(function (k) {
+      var x = rows[k];
+      h += '<div class="row" style="--inset:32px"><span class="bar-mark" style="background:' + CH[k].color + '"></span><span class="grow"><span class="t">' + CH[k].name + '</span>' +
+        '<span class="s">' + x.n + (k === 'HP' ? '일' : '건') + ' · 결제 ' + won(x.g) + ' · 수수료 ' + won(x.f) + (x.n ? ' · ' + (k === 'HP' ? '하루' : '건당') + ' ' + won((x.g - x.f) / x.n) : '') + '</span></span>' +
+        '<span class="v strong">' + won(x.g - x.f) + '</span></div>';
+    });
+    return h + '</div><p class="section-f">오른쪽 금액이 수수료를 뺀 실수령입니다. 아워플레이스는 날짜별 합계로 받아서 건수 대신 날짜 수로 셉니다. 사이트 카드 결제 수수료는 포함하지 않았습니다.</p></section>';
+  }
+  function adEffSection() {
+    var ads = S.data.ads || [];
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">광고 효율</h2>';
+    if (!ads.length) return h + '<div class="list"><div class="row"><span class="grow"><span class="s">광고 기록이 쌓이면 표시됩니다.</span></span></div></div></section>';
+    var fx = (S.data.settings && S.data.settings.fx) || 1360, first = ads[0].date;
+    var usdSum = ads.reduce(function (m, a) { return m + a.spend; }, 0), visits = ads.reduce(function (m, a) { return m + a.visits; }, 0);
+    var fromMs = Date.parse(first + 'T00:00:00+09:00');
+    var booked = (S.data.bookings || []).filter(function (b) { return b.channel === 'site' && b.status !== 'cancelled' && b.created && b.created >= fromMs; });
+    var bookedSum = booked.reduce(function (m, b) { return m + (b.price || 0); }, 0);
+    h += '<div class="list">' + kvRow('광고비 (' + mdShort(first) + '부터)', usd(usdSum) + ' · 약 ' + won(usdSum * fx) + '원') +
+      kvRow('프로필 방문', won(visits) + '회' + (visits ? ' · 방문당 ' + won(usdSum * fx / visits) + '원' : '')) +
+      kvRow('같은 기간 사이트 신규 예약', booked.length + '건 · ' + won(bookedSum) + '원') +
+      kvRow('예약 1건당 광고비', booked.length ? won(usdSum * fx / booked.length) + '원' : '-') + '</div>' +
+      '<p class="section-f">광고를 기록하기 시작한 날 이후에 접수된 사이트 예약을 센 것입니다. 광고를 보고 온 예약인지까지는 구분하지 못하니 흐름만 참고해 주세요.</p></section>';
+    return h;
+  }
+  function regularsSection() {
+    var by = {};
+    (S.data.bookings || []).forEach(function (b) {
+      if (b.channel !== 'site' || b.status === 'cancelled') return;
+      var ph = String(b.phone || '').replace(/\D/g, ''); if (ph.length < 9) return;
+      var x = by[ph] = by[ph] || { name: b.name, n: 0, sum: 0, last: '', key: '' };
+      x.n++; if (b.status === 'confirmed') x.sum += b.price || 0;
+      if (b.date > x.last) { x.last = b.date; x.key = b.key; x.name = b.name; }
+    });
+    var list = Object.keys(by).map(function (k) { return by[k]; }).filter(function (x) { return x.n >= 2; }).sort(function (a, b) { return b.n - a.n || b.sum - a.sum; });
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">단골 고객 · 올해 사이트 예약 2회 이상</h2><div class="list">';
+    if (!list.length) h += '<div class="row"><span class="grow"><span class="s">아직 두 번 이상 예약한 고객이 없습니다.</span></span></div>';
+    list.slice(0, 20).forEach(function (x) {
+      h += '<a class="row" href="#/booking/' + encodeURIComponent(x.key) + '"><span class="grow"><span class="t">' + esc(x.name) + '</span><span class="s">' + x.n + '회 · 최근 ' + esc(mdShort(x.last)) + '</span></span>' +
+        '<span class="v strong">' + won(x.sum) + '</span>' + CHEV + '</a>';
+    });
+    return h + '</div><p class="section-f">같은 전화번호로 예약한 횟수와 확정된 금액 합계입니다. 누르면 가장 최근 예약이 열립니다.</p></section>';
+  }
+  function shootSection(sm, pr) {
+    var rate = (S.data.settings && S.data.settings.shootPartner) || 0.6, tot = sm.bySector.shoot || 0;
+    return '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">촬영 정산 · ' + esc(pr.label) + '</h2><div class="list">' +
+      kvRow('촬영 매출 (' + (sm.counts.shoot || 0) + '건)', won(tot) + '원') + kvRow('작가 몫 ' + Math.round(rate * 100) + '%', won(tot * rate) + '원') + kvRow('내 몫 ' + Math.round((1 - rate) * 100) + '%', won(tot - Math.round(tot * rate)) + '원') +
+      '</div><p class="section-f">프로필·룩북 촬영 매출을 매출 기준으로 나눕니다. 작가 몫은 지출의 "자동 계산"에도 들어가 순이익에서 빠집니다.</p></section>';
+  }
+  function insightsScreen() {
+    var pr = periodRange(S.period), sm = summarize(pr);
+    var back = '<nav class="navbar"><button class="back" data-act="back-home">' + svgIcon('<path d="M10 2L2 10l8 8"/>').replace('viewBox="0 0 24 24"', 'viewBox="0 0 12 20"') + '요약</button><span class="title">분석</span><span></span></nav>';
+    return '<main class="screen no-tab">' + back + heatSection() + periodSeg() + channelSection(sm, pr) + shootSection(sm, pr) + adEffSection() + regularsSection() + errorLine() + '</main>';
+  }
+
   /* ---------- 광고 ---------- */
   function usd(n) { return '$' + (Number(n) || 0).toFixed(2); }
   function adBadge(st) {
@@ -346,6 +472,7 @@
       (goal ? '<div class="ring">' + ringSvg(pct) + '<div class="c"><b>' + Math.round(pct * 100) + '%</b><span>목표</span></div></div>' : '') + '</div>' +
       stackBar(sm) + '<div class="hr"></div><div class="pair"><div><span class="k">지출</span><span class="n">' + won(sm.expTotal) + '원</span></div>' +
       '<div><span class="k">순이익</span><span class="n ' + (sm.net >= 0 ? 'pos' : 'neg') + '">' + won(sm.net) + '원</span></div></div></section>';
+    if (S.period === 'month' && goal) h += paceCard(sm, goal);
 
     // 섹터
     var ch = sm.byChannel;
@@ -360,6 +487,8 @@
     if (sm.rv.unpaid.length) warn.push('입금 확인 안 된 사이트 예약 ' + sm.rv.unpaid.length + '건');
     if (warn.length) h += '<a class="section-f" href="#/revenue" style="color:var(--orange-text)">' + esc(warn.join(' · ')) + ' ›</a>';
     h += '</section>';
+    h += '<div class="list"><a class="row" href="#/insights" style="--inset:58px"><span class="icon-sq" style="background:var(--indigo)">' + svgIcon('<path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/>') + '</span>' +
+      '<span class="grow"><span class="t">분석</span><span class="s">예약 히트맵 · 채널 비교 · 광고 효율 · 단골 · 촬영 정산</span></span>' + CHEV + '</a></div>';
     h += adCard();
 
     // 오늘 · 내일
@@ -593,11 +722,12 @@ function smsSection(b) {
     h += '<section class="card"><span class="total-label">' + esc(pr.label) + ' 지출</span><span class="total-num">' + won(sm.expTotal) + '<small>원</small></span>' +
       (Object.keys(byCat).length ? '<div class="legend">' + Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).map(function (c) { return '<span>' + esc(c) + ' ' + won(byCat[c]) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="hr"></div><div class="pair"><div><span class="k">매출</span><span class="n">' + won(sm.total) + '원</span></div><div><span class="k">순이익</span><span class="n ' + (sm.net >= 0 ? 'pos' : 'neg') + '">' + won(sm.net) + '원</span></div></div></section>';
-    if (sm.feeTotal || sm.adTotal) h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">자동 계산</h2><div class="list">' +
+    if (sm.feeTotal || sm.adTotal || sm.shootShare) h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">자동 계산</h2><div class="list">' +
       (sm.feeTotal ? '<div class="row"><span class="grow"><span class="t">플랫폼 수수료</span><span class="s">스페이스클라우드·아워플레이스 · 결제 금액에서 빠지는 금액</span></span><span class="v strong">' + won(sm.feeTotal) + '</span></div>' : '') +
+      (sm.shootShare ? '<div class="row"><span class="grow"><span class="t">촬영 작가 정산</span><span class="s">촬영 매출 ' + won(sm.bySector.shoot || 0) + '원의 60%</span></span><span class="v strong">' + won(sm.shootShare) + '</span></div>' : '') +
       (sm.adTotal ? '<div class="row"><span class="grow"><span class="t">인스타그램 광고비</span><span class="s">' + usd(sm.adUsd) + ' × 환율 ' + won(sm.fx) + '원</span></span><span class="v strong">' + won(sm.adTotal) + '</span></div>' : '') +
       '</div></section>';
-    if (!sm.exp.length && !sm.adTotal && !sm.feeTotal) {
+    if (!sm.exp.length && !sm.adTotal && !sm.feeTotal && !sm.shootShare) {
       h += '<div class="empty">아직 입력한 지출이 없습니다.<br><button class="link-btn" data-act="add-expense">지출 추가하기</button></div>';
     } else {
       var groups = {};
@@ -979,6 +1109,7 @@ function smsSection(b) {
     if (act === 'expense-detail') { itemSheet('expense', el.getAttribute('data-id')); return; }
     if (act === 'revenue-detail') { itemSheet('revenue', el.getAttribute('data-id')); return; }
     if (act === 'set-amount') { amountSheet(el.getAttribute('data-key')); return; }
+    if (act === 'back-home') { if (history.length > 1) history.back(); else location.hash = '#/'; return; }
     if (act === 'back') { if (history.length > 1) history.back(); else location.hash = '#/bookings'; return; }
     if (act === 'toggle-msg') {
       var k = el.getAttribute('data-k');

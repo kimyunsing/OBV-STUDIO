@@ -321,3 +321,10 @@ a { color: var(--blue); text-decoration: none; }
 
 .ad-card { transition: transform 0.18s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.18s ease; touch-action: manipulation; }
 .ad-card:active { transform: scale(0.98); opacity: 0.85; }
+
+/* 히트맵 */
+.heat { display: grid; grid-template-columns: 22px repeat(9, minmax(0, 1fr)); gap: 4px; align-items: center; }
+.heat i { display: block; aspect-ratio: 1.5; border-radius: 5px; }
+.heat .hh { font-size: 10px; color: var(--sub); text-align: left; }
+.heat .hd { font-size: 12px; color: var(--sub); }
+.enter-push .heat i { animation: fade 0.5s ease backwards; animation-delay: 0.15s; }
