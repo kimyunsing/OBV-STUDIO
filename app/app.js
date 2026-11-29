@@ -633,15 +633,34 @@ function smsSection(b) {
         if (create) {
           if (p1.length < 4) { err.textContent = '4자 이상으로 정해 주세요.'; return; }
           if (p1 !== document.getElementById('pw2').value) { err.textContent = '두 비밀번호가 다릅니다.'; return; }
+          var cb = document.getElementById('login-btn');
+          cb.disabled = true; cb.classList.add('busy');
           call('init', { newKey: p1 }).then(function (r) {
+            cb.disabled = false; cb.classList.remove('busy');
             if (r.ok) { S.key = p1; lsSet(KEY_STORE, p1); location.hash = '#/'; load(); }
             else err.textContent = '만들지 못했습니다. 다시 시도해 주세요.';
           });
         } else {
-          S.key = p1;
-          call('data', range()).then(function (r) {
-            if (r.ok) { lsSet(KEY_STORE, p1); S.data = r; lsSet(DATA_STORE, JSON.stringify(r)); render(); }
-          }).catch(function () { S.key = null; err.textContent = '비밀번호가 맞지 않습니다.'; });
+          var lb = document.getElementById('login-btn');
+          if (lb.disabled) return;
+          err.textContent = '';
+          lb.disabled = true; lb.classList.add('busy'); lb.textContent = '확인 중…';
+          // 비밀번호만 먼저 가볍게 확인하고 바로 들어간 뒤, 예약·매출은 화면을 띄운 채로 불러옵니다.
+          fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify({ action: 'app', op: 'settings', k: p1 }) })
+            .then(function (r) { return r.json(); })
+            .then(function (r) {
+              if (!r.ok) {
+                lb.disabled = false; lb.classList.remove('busy'); lb.textContent = '들어가기';
+                err.textContent = r.error === 'locked' ? '여러 번 틀려서 잠시 잠겼습니다. 10분 뒤에 다시 시도해 주세요.' : '비밀번호가 맞지 않습니다.';
+                return;
+              }
+              S.key = p1; lsSet(KEY_STORE, p1);
+              load();
+            })
+            .catch(function () {
+              lb.disabled = false; lb.classList.remove('busy'); lb.textContent = '들어가기';
+              err.textContent = '연결이 원활하지 않습니다. 다시 눌러 주세요.';
+            });
         }
       };
     }).catch(function () {
