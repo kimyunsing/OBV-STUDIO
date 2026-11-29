@@ -328,3 +328,22 @@ a { color: var(--blue); text-decoration: none; }
 .heat .hh { font-size: 10px; color: var(--sub); text-align: left; }
 .heat .hd { font-size: 12px; color: var(--sub); }
 .enter-push .heat i { animation: fade 0.5s ease backwards; animation-delay: 0.15s; }
+
+/* 빈 시간 · 달력 */
+.free-row { align-items: center; }
+.fd { width: 34px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; font-size: 11px; color: var(--sub); }
+.fd b { font-size: 17px; color: var(--text); font-weight: 600; }
+.fd.sun b, .cw.sun { color: var(--red-text); } .fd.sat b, .cw.sat { color: var(--blue-text); }
+.freebar { position: relative; display: block; height: 14px; border-radius: 7px; background: var(--fill); overflow: hidden; margin-bottom: 4px; }
+.freebar i { position: absolute; top: 0; bottom: 0; border-radius: 3px; }
+.cal-head { display: flex; align-items: center; justify-content: space-between; padding: 0 4px; }
+.cal-head b { font-size: 17px; }
+.calgrid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 2px; }
+.cw { text-align: center; font-size: 11px; color: var(--sub); padding: 4px 0 6px; }
+.cd { border: 0; background: none; padding: 6px 0 4px; border-radius: 10px; display: flex; flex-direction: column; align-items: center; gap: 3px; min-height: 46px; transition: background-color 0.2s ease, transform 0.15s ease; touch-action: manipulation; }
+.cd b { font-size: 15px; font-weight: 500; width: 26px; height: 26px; line-height: 26px; border-radius: 13px; text-align: center; }
+.cd.today b { background: var(--blue); color: #FFFFFF; font-weight: 700; }
+.cd.sel { background: var(--fill); }
+.cd:active { transform: scale(0.94); }
+.cdots { display: flex; gap: 2px; height: 5px; }
+.cdots i { width: 5px; height: 5px; border-radius: 3px; }

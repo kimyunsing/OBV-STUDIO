@@ -29,6 +29,7 @@
   };
 
   var BOOT_AT = Date.now();
+  var PUSHED = { booking: 1, insights: 1, tax: 1 }; // 탭바 없이 옆에서 밀려 들어오는 화면
   /** 한 번 더 눌러야 실행되는 버튼 (브라우저 확인 창 대신) */
   function armed(btn, label) {
     if (btn.getAttribute('data-armed')) return true;
@@ -221,11 +222,11 @@
     var rid = r.name + '/' + r.arg;
     var anim = kind || '';
     if (S.data) {
-      if (!anim && S.lastRoute !== rid) anim = S.lastRoute == null ? 'launch' : (r.name === 'booking' || r.name === 'insights') ? 'push' : (S.lastName === 'booking' || S.lastName === 'insights') ? 'pop' : 'tab';
+      if (!anim && S.lastRoute !== rid) anim = S.lastRoute == null ? 'launch' : PUSHED[r.name] ? 'push' : PUSHED[S.lastName] ? 'pop' : 'tab';
       S.lastRoute = rid; S.lastName = r.name;
     }
     var tab = { home: 'home', bookings: 'bookings', booking: 'bookings', revenue: 'revenue', expenses: 'expenses' }[r.name] || 'home';
-    tabbar.hidden = r.name === 'booking' || r.name === 'insights';
+    tabbar.hidden = !!PUSHED[r.name];
     Array.prototype.forEach.call(tabbar.querySelectorAll('a'), function (a) {
       var on = a.getAttribute('data-tab') === tab;
       a.classList.toggle('on', on);
@@ -234,6 +235,7 @@
     if (!S.data) { root.innerHTML = loadingScreen(); hideSplash(); return; }
     if (r.name === 'booking') root.innerHTML = bookingScreen(r.arg);
     else if (r.name === 'insights') root.innerHTML = insightsScreen();
+    else if (r.name === 'tax') root.innerHTML = taxScreen();
     else if (r.name === 'bookings') root.innerHTML = bookingsScreen();
     else if (r.name === 'revenue') root.innerHTML = revenueScreen();
     else if (r.name === 'expenses') root.innerHTML = expensesScreen();
@@ -471,6 +473,7 @@
     var pct = goalTotal ? sm.net / goalTotal : 0;
     var h = '<main class="screen">' + header(md(today()), '요약', '<button class="circle-btn" data-act="settings" aria-label="설정">' + svgIcon('<circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/>') + '</button>' +
       '<button class="circle-btn" data-act="add-expense" aria-label="지출 추가">' + svgIcon('<path d="M12 5v14M5 12h14"/>') + '</button>');
+    h += todoSection();
     h += periodSeg();
     h += '<section class="card" aria-label="매출 요약"><div class="total-row"><div class="lt-text"><span class="total-label">' + esc(pr.label) + ' 총 매출</span>' +
       '<span class="total-num">' + won(sm.total) + '<small>원</small></span>' +
@@ -493,7 +496,9 @@
     if (warn.length) h += '<a class="section-f" href="#/revenue" style="color:var(--orange-text)">' + esc(warn.join(' · ')) + ' ›</a>';
     h += '</section>';
     h += '<div class="list"><a class="row" href="#/insights" style="--inset:58px"><span class="icon-sq" style="background:var(--indigo)">' + svgIcon('<path d="M4 19V5M4 19h16M8 15l3-4 3 2 4-6"/>') + '</span>' +
-      '<span class="grow"><span class="t">분석</span><span class="s">예약 히트맵 · 채널 비교 · 광고 효율 · 단골 · 촬영 정산</span></span>' + CHEV + '</a></div>';
+      '<span class="grow"><span class="t">분석</span><span class="s">예약 히트맵 · 채널 비교 · 광고 효율 · 단골 · 촬영 정산</span></span>' + CHEV + '</a>' +
+      '<a class="row" href="#/tax" style="--inset:58px"><span class="icon-sq" style="background:var(--teal)">' + svgIcon('<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6"/>') + '</span>' +
+      '<span class="grow"><span class="t">세금 정리</span><span class="s">분기별 부가세 · 증빙 발행 · 수수료</span></span>' + CHEV + '</a></div>';
     h += adCard();
 
     // 오늘 · 내일
@@ -546,6 +551,12 @@
 
   function bookingsScreen() {
     var t = today();
+    var view = S.bookingsView;
+    var segH = '<div class="seg" role="group" aria-label="보기">' + [['upcoming', '예정'], ['free', '빈 시간'], ['cal', '달력'], ['past', '지난 예약']].map(function (o) {
+      return '<button data-act="bview" data-v="' + o[0] + '" aria-pressed="' + (view === o[0]) + '">' + o[1] + '</button>'; }).join('') + '</div>';
+    if (view === 'free' || view === 'cal') {
+      return '<main class="screen">' + header('사이트 · 스페이스클라우드 · 아워플레이스', '예약') + segH + (view === 'free' ? freeView() : calView()) + errorLine() + '</main>';
+    }
     var up = S.bookingsView === 'upcoming';
     var list = S.data.bookings.filter(function (b) {
       if (b.status === 'other' && b.channel === 'cal') return false;
@@ -553,7 +564,7 @@
     });
     if (!up) list = list.slice().reverse();
     var h = '<main class="screen">' + header('사이트 · 스페이스클라우드 · 아워플레이스', '예약');
-    h += '<div class="seg" role="group" aria-label="보기"><button data-act="bview" data-v="upcoming" aria-pressed="' + up + '">예정</button><button data-act="bview" data-v="past" aria-pressed="' + !up + '">지난 예약</button></div>';
+    h += segH;
     if (!list.length) h += '<div class="empty">' + (up ? '예정된 예약이 없습니다.' : '지난 예약이 없습니다.') + '</div>';
     var groups = {};
     list.forEach(function (b) { (groups[b.date] = groups[b.date] || []).push(b); });
@@ -563,6 +574,108 @@
         groups[d].map(function (b) { return bookingRow(b); }).join('') + '</div></section>';
     });
     h += errorLine() + '</main>';
+    return h;
+  }
+
+  /* ---------- 빈 시간 (앞으로 2주) · 달력 ---------- */
+  function dayBookings(d) {
+    var a = Date.parse(d + 'T00:00:00+09:00'), z = a + DAY;
+    return S.data.bookings.filter(function (b) { return b.status !== 'cancelled' && b.status !== 'other' && b.start < z && b.end > a; });
+  }
+  function freeView() {
+    var t = today(), h = '<p class="section-f">06시부터 24시까지입니다. 색이 칠해진 곳이 예약된 시간이고, 주황색은 아직 입금 전이라 사이트에서 막히지 않은 시간입니다.</p>';
+    h += '<div class="list">';
+    for (var i = 0; i < 14; i++) {
+      var d = addDays(t, i), a = Date.parse(d + 'T06:00:00+09:00'), z = a + 18 * 3600000, bs = dayBookings(d), busy = [];
+      var segs = bs.map(function (b) {
+        var s = Math.max(b.start, a), e = Math.min(b.end, z); if (e <= s) return '';
+        if (b.status !== 'pending') busy.push([s, e]);
+        return '<i style="left:' + ((s - a) / (z - a) * 100).toFixed(2) + '%;width:' + ((e - s) / (z - a) * 100).toFixed(2) + '%;background:' + (b.status === 'pending' ? 'var(--orange)' : (CH[b.channel] || CH.cal).color) + '"></i>';
+      }).join('');
+      busy.sort(function (x, y) { return x[0] - y[0]; });
+      var free = [], cur = a;
+      busy.forEach(function (x) { if (x[0] > cur) free.push([cur, x[0]]); cur = Math.max(cur, x[1]); });
+      if (cur < z) free.push([cur, z]);
+      var hh = function (ms) { var v = hm(ms).slice(0, 2); return ms === z ? '24' : v; };
+      var txt = !busy.length ? '종일 비어 있음' : !free.length ? '빈 시간 없음' : '빈 시간 ' + free.map(function (f) { return hh(f[0]) + '–' + hh(f[1]) + '시'; }).join(', ');
+      var dw = dowOf(d);
+      h += '<div class="row free-row"><span class="fd' + (dw === 0 ? ' sun' : dw === 6 ? ' sat' : '') + '"><b>' + Number(d.slice(8)) + '</b>' + DOW[dw] + '</span>' +
+        '<span class="grow"><span class="freebar">' + segs + '</span><span class="s">' + (i === 0 ? '오늘 · ' : i === 1 ? '내일 · ' : '') + txt + '</span></span></div>';
+    }
+    h += '</div><div class="legend" style="padding:0 16px"><span><i style="background:var(--blue)"></i>사이트</span><span><i style="background:var(--indigo)"></i>스클</span><span><i style="background:var(--teal)"></i>아워</span><span><i style="background:var(--orange)"></i>입금 전</span></div>';
+    return h;
+  }
+  function calView() {
+    var t = today(), ms = S.calMonth || monthStart(t), me = monthEnd(ms), first = dowOf(ms), days = Number(me.slice(8));
+    var h = '<div class="cal-head"><button class="circle-btn" data-act="cal-nav" data-v="-1" aria-label="이전 달">' + svgIcon('<path d="M15 5l-7 7 7 7"/>') + '</button>' +
+      '<b>' + ms.slice(0, 4) + '년 ' + Number(ms.slice(5, 7)) + '월</b>' +
+      '<button class="circle-btn" data-act="cal-nav" data-v="1" aria-label="다음 달">' + svgIcon('<path d="M9 5l7 7-7 7"/>') + '</button></div>';
+    h += '<div class="card" style="padding:10px 8px"><div class="calgrid">' + DOW.map(function (x, i) { return '<span class="cw' + (i === 0 ? ' sun' : i === 6 ? ' sat' : '') + '">' + x + '</span>'; }).join('');
+    for (var i = 0; i < first; i++) h += '<span></span>';
+    for (var n = 1; n <= days; n++) {
+      var d = ms.slice(0, 8) + pad(n), bs = dayBookings(d);
+      h += '<button class="cd' + (d === t ? ' today' : '') + (d === S.calDay ? ' sel' : '') + '" data-act="cal-day" data-v="' + d + '"><b>' + n + '</b><span class="cdots">' +
+        bs.slice(0, 4).map(function (b) { return '<i style="background:' + (b.status === 'pending' ? 'var(--orange)' : (CH[b.channel] || CH.cal).color) + '"></i>'; }).join('') + '</span></button>';
+    }
+    h += '</div></div>';
+    var sel = S.calDay && S.calDay.slice(0, 7) === ms.slice(0, 7) ? S.calDay : (t.slice(0, 7) === ms.slice(0, 7) ? t : null);
+    if (sel) {
+      var list = dayBookings(sel);
+      h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">' + esc(md(sel)) + '</h2><div class="list">' +
+        (list.length ? list.map(function (b) { return bookingRow(b); }).join('') : '<div class="row"><span class="grow"><span class="s">예약이 없습니다.</span></span></div>') + '</div></section>';
+    }
+    return h;
+  }
+
+  /* ---------- 고객 메모 ---------- */
+  function noteKey(b) {
+    var ph = String(b.phone || '').replace(/\D/g, '');
+    return ph.length >= 9 && ph.length <= 12 ? 'p:' + ph : 'b:' + b.key;
+  }
+  function noteSection(b) {
+    var k = noteKey(b), txt = (S.data.notes || {})[k] || '';
+    return '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">메모 · 나만 보는 메모</h2><div class="list"><div class="field" style="align-items:flex-start">' +
+      '<textarea id="note-in" rows="3" aria-label="메모" placeholder="예: 배경지 추가 요청, 다음 예약 때 할인 약속">' + esc(txt) + '</textarea></div></div>' +
+      '<button class="btn tinted" data-act="note-save" data-key="' + esc(b.key) + '">메모 저장</button>' +
+      (k.charAt(0) === 'p' ? '<p class="section-f">전화번호 기준으로 저장돼서, 같은 고객이 다시 예약하면 이 메모가 그대로 보입니다.</p>' : '') + '</section>';
+  }
+
+  /* ---------- 세금 정리 (분기) ---------- */
+  function taxScreen() {
+    var t = today(), y = Number(t.slice(0, 4)), q = Math.floor((Number(t.slice(5, 7)) - 1) / 3) + (S.taxQ || 0);
+    while (q < 0) { q += 4; y--; }
+    var from = y + '-' + pad(q * 3 + 1) + '-01', to = monthEnd(y + '-' + pad(q * 3 + 3) + '-01');
+    var pr = { from: from, to: to, label: y + '년 ' + (q + 1) + '분기', months: 3 }, sm = summarize(pr);
+    var site = { n: 0, sum: 0, supply: 0, vat: 0, card: 0, cardN: 0, tax: 0, taxN: 0, cash: 0, cashN: 0, none: 0, noneN: 0 };
+    sm.rv.items.forEach(function (it) {
+      var b = it.b; if (it.channel !== 'site' || !b) return;
+      site.n++; site.sum += b.price || 0; site.supply += b.vat ? (b.supply || 0) : 0; site.vat += b.vat || 0;
+      if (b.pay === '카드') { site.card += b.price; site.cardN++; }
+      else if (/세금계산서 발행/.test(b.receipt || '')) { site.tax += b.price; site.taxN++; }
+      else if (/^현금영수증 \d/.test(b.receipt || '')) { site.cash += b.price; site.cashN++; }
+      else { site.none += b.price; site.noneN++; }
+    });
+    var byCat = {};
+    sm.exp.forEach(function (x) { byCat[x.category] = (byCat[x.category] || 0) + x.amount; });
+    var back = '<nav class="navbar"><button class="back" data-act="back-home">' + svgIcon('<path d="M10 2L2 10l8 8"/>').replace('viewBox="0 0 24 24"', 'viewBox="0 0 12 20"') + '요약</button><span class="title">세금 정리</span><span></span></nav>';
+    var h = '<main class="screen no-tab">' + back +
+      '<div class="cal-head"><button class="circle-btn" data-act="tax-nav" data-v="-1" aria-label="이전 분기">' + svgIcon('<path d="M15 5l-7 7 7 7"/>') + '</button><b>' + pr.label + '</b>' +
+      '<button class="circle-btn" data-act="tax-nav" data-v="1" aria-label="다음 분기"' + ((S.taxQ || 0) >= 0 ? ' disabled style="opacity:.3"' : '') + '>' + svgIcon('<path d="M9 5l7 7-7 7"/>') + '</button></div>';
+    h += '<section class="card"><span class="total-label">' + mdShort(from) + ' ~ ' + mdShort(to) + ' 매출</span><span class="total-num">' + won(sm.total) + '<small>원</small></span>' +
+      '<div class="pair"><div><span class="k">부가세 포함으로 볼 때 세액 (1/11)</span><span class="n">약 ' + won(sm.total / 11) + '원</span></div><div><span class="k">공급가액 (10/11)</span><span class="n">약 ' + won(sm.total * 10 / 11) + '원</span></div></div></section>';
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">사이트 예약 · ' + site.n + '건 ' + won(site.sum) + '원</h2><div class="list">' +
+      kvRow('카드 결제 (' + site.cardN + '건)', won(site.card) + '원') + kvRow('세금계산서 발행 (' + site.taxN + '건)', won(site.tax) + '원') +
+      kvRow('현금영수증 발행 (' + site.cashN + '건)', won(site.cash) + '원') + kvRow('증빙 없음 (' + site.noneN + '건)', won(site.none) + '원') +
+      kvRow('부가세를 따로 받은 예약', '공급 ' + won(site.supply) + ' · 세액 ' + won(site.vat)) + '</div></section>';
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">플랫폼 · 기타</h2><div class="list">' +
+      kvRow('스페이스클라우드 결제', won(sm.byChannel.SC || 0) + '원') + kvRow('아워플레이스 결제', won(sm.byChannel.HP || 0) + '원') +
+      kvRow('플랫폼 수수료', won(sm.feeTotal) + '원') + kvRow('직접 입력 매출', won(sm.rv.items.reduce(function (m, it) { return m + (it.channel === 'manual' ? it.amount : 0); }, 0)) + '원') + '</div></section>';
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">지출 · ' + won(sm.expTotal) + '원</h2><div class="list">' +
+      (Object.keys(byCat).length || sm.feeTotal || sm.adTotal || sm.shootShare ? '' : '<div class="row"><span class="grow"><span class="s">이 분기에 입력한 지출이 없습니다.</span></span></div>') +
+      Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).map(function (c) { return kvRow(c, won(byCat[c]) + '원'); }).join('') +
+      (sm.feeTotal ? kvRow('플랫폼 수수료 (자동)', won(sm.feeTotal) + '원') : '') + (sm.adTotal ? kvRow('인스타그램 광고비 (자동)', won(sm.adTotal) + '원') : '') + (sm.shootShare ? kvRow('촬영 작가 정산 (자동)', won(sm.shootShare) + '원') : '') +
+      '</div></section>';
+    h += '<p class="section-f">신고 준비용으로 앱에 기록된 숫자를 모은 것입니다. 플랫폼 매출은 결제 금액 기준이고, 실제 신고 금액과 매입세액 공제는 홈택스 자료와 세무사 확인이 필요합니다.</p>' + errorLine() + '</main>';
     return h;
   }
 
@@ -576,19 +689,49 @@
     return 'sms:' + n + (ios ? '&' : '?') + 'body=' + encodeURIComponent(text);
   }
 
+  /** 이 예약에서 지금 보낼 차례인 문자 (없으면 null) */
+  function nextMsg(b) {
+    if (!b.sms || b.status === 'cancelled') return null;
+    var t0 = today();
+    var un = function (k) { return b.sms[k] && !(b.smsSent || {})[k]; };
+    if (b.date < t0) return null;
+    if (b.status === 'pending') return un('guide') ? 'guide' : null;
+    if (b.date <= addDays(t0, 1) && un('dayBefore')) return 'dayBefore';
+    if (un('confirm') && (b.channel !== 'site' || b.smsSent.guide)) return 'confirm';
+    return null;
+  }
+  /** 오늘 처리할 일 */
+  function todoSection() {
+    var t0 = today(), items = [];
+    S.data.bookings.forEach(function (b) {
+      if (b.status === 'cancelled' || b.status === 'other' || b.date < t0) return;
+      var who = (b.name || b.title || '예약') + ' · ' + mdShort(b.date) + ' ' + timeRange(b);
+      if (b.channel === 'site' && b.status === 'pending') {
+        items.push({ t: (b.pay === '카드' ? '결제' : '입금') + ' 확인', s: who, b: b, c: 'var(--orange)' });
+        if (nextMsg(b) === 'guide') items.push({ t: '예약 안내 문자 보내기', s: who, b: b, c: 'var(--blue)' });
+        return;
+      }
+      var n = nextMsg(b);
+      if (n === 'dayBefore') items.push({ t: '이용 전날 안내 ' + (b.phone ? '문자' : '메시지') + ' 보내기', s: who, b: b, c: 'var(--blue)' });
+      else if (n === 'confirm' && b.channel === 'site') items.push({ t: '확정 문자 보내기', s: who, b: b, c: 'var(--blue)' });
+    });
+    var todo = (S.data.scTodo || []).length;
+    if (!items.length && !todo) return '';
+    var h = '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">할 일 · ' + (items.length + (todo ? 1 : 0)) + '건</h2><div class="list">';
+    items.forEach(function (it) {
+      h += '<a class="row" href="#/booking/' + encodeURIComponent(it.b.key) + '" style="--inset:46px"><span class="dot"><i style="background:' + it.c + '"></i></span>' +
+        '<span class="grow"><span class="t">' + esc(it.t) + '</span><span class="s">' + esc(it.s) + '</span></span>' + CHEV + '</a>';
+    });
+    if (todo) h += '<a class="row" href="#/sync" style="--inset:46px"><span class="dot"><i class="gray"></i></span><span class="grow"><span class="t">스페이스클라우드에 막을 시간 ' + todo + '건</span><span class="s">매시 12분에 자동으로 처리됩니다</span></span>' + CHEV + '</a>';
+    return h + '</div></section>';
+  }
+
 function smsSection(b) {
   var h = '';
   var order = ['guide', 'confirm', 'dayBefore'].filter(function (k) { return b.sms[k]; });
       // 보낼 차례: 입금 대기 → 예약 안내, 확정 → (앱에서 안내를 보낸 예약이면) 확정 문자, 이용 전날·당일 → 전날 안내.
       // 앱을 쓰기 전에 이미 처리한 예약에 "보낼 차례"가 잘못 뜨지 않도록, 지난 예약과 기록 없는 확정 건은 표시하지 않습니다.
-      var t0 = today();
-      var un = function (k) { return b.sms[k] && !b.smsSent[k]; };
-      var next = null;
-      if (b.date >= t0) {
-        if (b.status === 'pending') next = un('guide') ? 'guide' : null;
-        else if (b.date <= addDays(t0, 1) && un('dayBefore')) next = 'dayBefore';
-        else if (un('confirm') && (b.channel !== 'site' || b.smsSent.guide)) next = 'confirm';
-      }
+      var next = nextMsg(b);
       h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">고객 문자</h2><div class="list">';
       order.forEach(function (k) {
     var sent = b.smsSent[k];
@@ -673,6 +816,7 @@ function smsSection(b) {
         h += '<button class="btn tinted" data-act="set-amount" data-key="' + esc(b.key) + '">' + (b.manualAmount != null ? '금액 수정' : '금액 입력') + '</button>';
       }
     }
+    if (b.status !== 'other') h += noteSection(b);
     h += errorLine() + '</main>';
     return h;
   }
@@ -1114,6 +1258,22 @@ function smsSection(b) {
     if (act === 'expense-detail') { itemSheet('expense', el.getAttribute('data-id')); return; }
     if (act === 'revenue-detail') { itemSheet('revenue', el.getAttribute('data-id')); return; }
     if (act === 'set-amount') { amountSheet(el.getAttribute('data-key')); return; }
+    if (act === 'cal-nav') { var cm = S.calMonth || monthStart(today()); S.calMonth = Number(el.getAttribute('data-v')) < 0 ? monthStart(addDays(cm, -1)) : addDays(monthEnd(cm), 1); S.calDay = null; render('fade'); return; }
+    if (act === 'cal-day') { S.calDay = el.getAttribute('data-v'); var sy = window.scrollY; render(); window.scrollTo(0, sy); return; }
+    if (act === 'tax-nav') { S.taxQ = Math.min(0, (S.taxQ || 0) + Number(el.getAttribute('data-v'))); render('fade'); return; }
+    if (act === 'note-save') {
+      var nb = findBooking(el.getAttribute('data-key')), ni = document.getElementById('note-in');
+      if (!nb || !ni) return;
+      var nk = noteKey(nb), nv = ni.value.trim();
+      el.disabled = true; el.classList.add('busy');
+      call('noteSet', { key: nk, text: nv }).then(function (r) {
+        if (!r.ok) throw new Error();
+        S.data.notes = S.data.notes || {}; if (nv) S.data.notes[nk] = nv; else delete S.data.notes[nk];
+        lsSet(DATA_STORE, JSON.stringify(S.data));
+        el.disabled = false; el.classList.remove('busy'); toast(nv ? '메모를 저장했습니다.' : '메모를 지웠습니다.');
+      }).catch(function () { el.disabled = false; el.classList.remove('busy'); toast('저장하지 못했습니다.'); });
+      return;
+    }
     if (act === 'back-home') { if (history.length > 1) history.back(); else location.hash = '#/'; return; }
     if (act === 'back') { if (history.length > 1) history.back(); else location.hash = '#/bookings'; return; }
     if (act === 'toggle-msg') {

@@ -9,6 +9,7 @@ var APP_TABS = {
   sms: { name: '문자 기록', headers: ['예약 키', '문자', '보낸 시각'] },
   push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] },
   ads: { name: '광고 현황', headers: ['날짜', '상태', '지출(USD)', '프로필 방문', '도달', '노출', '잔액(USD)', '갱신 시각'] },
+  notes: { name: '고객 메모', headers: ['키', '메모', '갱신 시각'] },
   platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각', '이름', '연락처'] }
 };
 var APP_DEFAULT_GOAL = 8000000;
@@ -55,6 +56,7 @@ function appPost_(b) {
     case 'pushSub': return appPushSub_(b.sub);
     case 'pushUnsub': return appPushUnsub_(b.endpoint);
     case 'pushTest': return appPushTest_();
+    case 'noteSet': return appNoteSet_(b.key, b.text);
     case 'adsSync': return appAdsSync_(b.row);
     case 'platformSync': return appPlatformSync_(b.rows, b.replaceHpMonths);
   }
@@ -284,7 +286,7 @@ function appData_(from, to) {
   }).filter(function (x) { return x.date >= from && x.date <= to; });
   revenues = revenues.filter(function (x) { return x.date >= from && x.date <= to; });
 
-  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, scRemove: scRemove, ads: appAds_(), settings: appSettings_() };
+  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, scRemove: scRemove, ads: appAds_(), notes: appNotes_(), settings: appSettings_() };
 }
 
 function appWhen_(s, e) {
@@ -613,4 +615,30 @@ function appMonthlyReport() {
 function appMonthDebug() {
   var ym = Utilities.formatDate(new Date(), 'Asia/Seoul', 'yyyy-MM');
   Logger.log(JSON.stringify(appMonthSummary_(ym)));
+}
+
+/* ---------- 고객 메모 (운영자만 보는 메모, 전화번호 기준) ---------- */
+function appNotes_() {
+  var sh = getSheet_().getParent().getSheetByName(APP_TABS.notes.name), out = {};
+  if (!sh) return out;
+  var vals = sh.getDataRange().getValues();
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] !== '' && vals[i][1] !== '') out[String(vals[i][0])] = String(vals[i][1]);
+  return out;
+}
+function appNoteSet_(key, text) {
+  key = String(key || '').slice(0, 120); text = String(text || '').slice(0, 1000).trim();
+  if (!/^(p:\d{9,12}|b:.+)$/.test(key)) return { ok: false, error: 'key' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = appTab_('notes'), vals = sh.getDataRange().getValues();
+    for (var i = vals.length - 1; i >= 1; i--) {
+      if (String(vals[i][0]) === key) {
+        if (text) sh.getRange(i + 1, 1, 1, 3).setValues([["'" + key, text, new Date()]]); else sh.deleteRow(i + 1);
+        return { ok: true };
+      }
+    }
+    if (text) sh.appendRow(["'" + key, text, new Date()]);
+    return { ok: true };
+  } finally { lock.releaseLock(); }
 }
