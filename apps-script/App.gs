@@ -126,10 +126,14 @@ function appData_(from, to) {
   var sh = getSheet_();
   var vals = sh.getDataRange().getValues();
   var disp = sh.getDataRange().getDisplayValues();
-  var rowById = {};
+  var rowById = {}, rowsBySlot = {};
+  var hhmm = function (t) { var m = String(t || '').match(/^(\d{1,2}):(\d{2})/); return m ? (m[1].length < 2 ? '0' : '') + m[1] + ':' + m[2] : ''; };
   for (var i = 1; i < vals.length; i++) {
     var id = String(vals[i][1] || '').trim();
-    if (id) rowById[id] = { v: vals[i], d: disp[i] };
+    if (!id) continue;
+    rowById[id] = { v: vals[i], d: disp[i] };
+    var slot = appDateStr_(vals[i][4]) + ' ' + hhmm(disp[i][5]);
+    (rowsBySlot[slot] = rowsBySlot[slot] || []).push(rowById[id]);
   }
 
   // 직접 입력한 금액(연결 예약) / 직접 매출
@@ -155,8 +159,17 @@ function appData_(from, to) {
     var s = ev.isAllDayEvent() ? kstMidnightMs_(appDateStr_(ev.getAllDayStartDate())) : ev.getStartTime().getTime();
     var e = ev.isAllDayEvent() ? kstMidnightMs_(appDateStr_(ev.getAllDayEndDate())) : ev.getEndTime().getTime();
     var b = { eventId: ev.getId(), status: status, title: title.replace(/^\[(신청|확정|취소)\]\s*/, ''), start: s, end: e, date: kstDateOf_(s) };
-    if (rid && rowById[rid]) {
-      var v = appRowToV_(rowById[rid], s, e);
+    // 일정을 다른 날로 옮겼거나 같은 손님이 다시 신청해서 예약번호가 시트와 안 맞으면, 날짜·시작 시각·이름으로 시트 행을 찾음
+    var row = rid && rowById[rid];
+    if (!row) {
+      row = (rowsBySlot[kstDateOf_(s) + ' ' + Utilities.formatDate(new Date(s), 'Asia/Seoul', 'HH:mm')] || []).filter(function (r) {
+        var nm = String(r.d[9] || '').trim();
+        return nm && title.indexOf(nm) >= 0;
+      })[0];
+      if (row) rid = String(row.v[1]).trim();
+    }
+    if (row) {
+      var v = appRowToV_(row, s, e);
       b.key = 'site:' + rid;
       b.channel = 'site';
       b.sector = v.type === 'profile' ? 'shoot' : 'rental';
