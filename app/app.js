@@ -590,8 +590,8 @@
   }
   function freeView() {
     var t = today(), h = '<p class="section-f">06시부터 24시까지입니다. 색이 칠해진 곳이 예약된 시간이고, 주황색은 아직 입금 전이라 사이트에서 막히지 않은 시간입니다.</p>';
-    h += '<div class="list">';
-    for (var i = 0; i < 14; i++) {
+    var last = monthEnd(addDays(monthEnd(t), 1)), curM = '';
+    for (var i = 0; addDays(t, i) <= last; i++) {
       var d = addDays(t, i), a = Date.parse(d + 'T06:00:00+09:00'), z = a + 18 * 3600000, bs = dayBookings(d), busy = [];
       var segs = bs.map(function (b) {
         var s = Math.max(b.start, a), e = Math.min(b.end, z); if (e <= s) return '';
@@ -605,6 +605,10 @@
       var hh = function (ms) { var v = hm(ms).slice(0, 2); return ms === z ? '24' : v; };
       var txt = !busy.length ? '종일 비어 있음' : !free.length ? '빈 시간 없음' : '빈 시간 ' + free.map(function (f) { return hh(f[0]) + '–' + hh(f[1]) + '시'; }).join(', ');
       var dw = dowOf(d);
+      if (d.slice(0, 7) !== curM) {
+        h += (curM ? '</div>' : '') + '<h2 class="section-h" style="margin:0;font-weight:400">' + Number(d.slice(5, 7)) + '월</h2><div class="list">';
+        curM = d.slice(0, 7);
+      }
       h += '<div class="row free-row"><span class="fd' + (dw === 0 ? ' sun' : dw === 6 ? ' sat' : '') + '"><b>' + Number(d.slice(8)) + '</b>' + DOW[dw] + '</span>' +
         '<span class="grow"><span class="freebar">' + segs + '</span><span class="s">' + (i === 0 ? '오늘 · ' : i === 1 ? '내일 · ' : '') + txt + '</span></span></div>';
     }
