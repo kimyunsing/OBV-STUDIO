@@ -694,7 +694,7 @@
     if (!b.sms || b.status === 'cancelled') return null;
     var t0 = today();
     var un = function (k) { return b.sms[k] && !(b.smsSent || {})[k]; };
-    if (b.date < t0) return null;
+    if (b.date < t0 || b.end <= Date.now()) return null; // 이미 끝난 예약은 보낼 것이 없음
     if (b.status === 'pending') return un('guide') ? 'guide' : null;
     if (b.date <= addDays(t0, 1) && un('dayBefore')) return 'dayBefore';
     if (un('confirm') && (b.channel !== 'site' || b.smsSent.guide)) return 'confirm';

@@ -622,7 +622,7 @@ function appNotes_() {
   var sh = getSheet_().getParent().getSheetByName(APP_TABS.notes.name), out = {};
   if (!sh) return out;
   var vals = sh.getDataRange().getValues();
-  for (var i = 1; i < vals.length; i++) if (vals[i][0] !== '' && vals[i][1] !== '') out[String(vals[i][0])] = String(vals[i][1]);
+  for (var i = 1; i < vals.length; i++) if (vals[i][0] !== '' && vals[i][1] !== '') out[String(vals[i][0]).replace(/^'/, '')] = String(vals[i][1]);
   return out;
 }
 function appNoteSet_(key, text) {
@@ -633,12 +633,12 @@ function appNoteSet_(key, text) {
   try {
     var sh = appTab_('notes'), vals = sh.getDataRange().getValues();
     for (var i = vals.length - 1; i >= 1; i--) {
-      if (String(vals[i][0]) === key) {
-        if (text) sh.getRange(i + 1, 1, 1, 3).setValues([["'" + key, text, new Date()]]); else sh.deleteRow(i + 1);
+      if (String(vals[i][0]).replace(/^'/, '') === key) {
+        if (text) sh.getRange(i + 1, 1, 1, 3).setValues([[key, text, new Date()]]); else sh.deleteRow(i + 1);
         return { ok: true };
       }
     }
-    if (text) sh.appendRow(["'" + key, text, new Date()]);
+    if (text) sh.appendRow([key, text, new Date()]);
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
