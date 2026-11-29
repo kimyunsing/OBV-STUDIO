@@ -247,6 +247,14 @@ function appData_(from, to) {
     return !scEvents.some(function (sc) { return sc.start <= x.start && sc.end >= x.end; });
   }).map(function (x) { return { start: fmt(x.start), end: fmt(x.end), from: x.channel === 'HP' ? '아워플레이스' : '사이트' }; });
 
+  // 자동으로 넣은 스클 차단(예약자명 'OBVIO 사이트'/'아워플레이스') 중, 원래 예약이 취소·변경되어 더는 필요 없는 것
+  var isAuto = function (x) { return x.channel === 'SC' && /^(OBVIO 사이트|아워플레이스)\s*$/.test(x.title); };
+  var active = bookings.filter(function (x) { return x.channel === 'HP' || ((x.channel === 'site' || x.channel === 'cal') && x.status === 'confirmed'); });
+  var scRemove = bookings.filter(function (x) {
+    return isAuto(x) && x.end > nowMs && !active.some(function (o) { return o.start < x.end && o.end > x.start; });
+  }).map(function (x) { return { start: fmt(x.start), end: fmt(x.end), name: x.title }; });
+  bookings = bookings.filter(function (x) { return !isAuto(x); });
+
   // 다른 채널 예약을 막으려고 스페이스클라우드·아워플레이스에 직접 넣어둔 일정(같은 시간)은 중복이라 뺌
   bookings = bookings.filter(function (x) {
     if (x.channel !== 'SC' && x.channel !== 'HP') return true;
@@ -264,7 +272,7 @@ function appData_(from, to) {
   }).filter(function (x) { return x.date >= from && x.date <= to; });
   revenues = revenues.filter(function (x) { return x.date >= from && x.date <= to; });
 
-  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, settings: appSettings_() };
+  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, scRemove: scRemove, settings: appSettings_() };
 }
 
 function appWhen_(s, e) {

@@ -549,6 +549,11 @@ function smsSection(b) {
       (todo.length ? todo.map(function (t) { return '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(t.start + ' ~ ' + t.end) + '</span><span class="s">' + esc(t.from) + ' 예약</span></span></div>'; }).join('') :
         '<div class="row"><span class="grow"><span class="s">막아야 할 시간이 없습니다.</span></span></div>') + '</div>' +
       '<p class="section-f">확정된 사이트 예약과 아워플레이스 예약 중, 스페이스클라우드 캘린더에 아직 안 막힌 시간입니다.</p></section>';
+    var rem = S.data.scRemove || [];
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">스페이스클라우드에서 지워야 할 자동 차단 · <span id="scremove-count">' + rem.length + '</span>건</h2><div class="list" id="scremove">' +
+      (rem.length ? rem.map(function (t) { return '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(t.start + ' ~ ' + t.end) + '</span><span class="s">예약자명 ' + esc(t.name) + '</span></span></div>'; }).join('') :
+        '<div class="row"><span class="grow"><span class="s">지워야 할 차단이 없습니다.</span></span></div>') + '</div>' +
+      '<p class="section-f">원래 예약이 취소되거나 시간이 바뀌어서 더는 필요 없는 자동 차단입니다. 직접 넣으신 일정은 여기에 나오지 않습니다.</p></section>';
     h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">금액 가져오기</h2>' +
       '<div class="list"><div class="field" style="align-items:flex-start"><textarea id="sync-in" rows="8" aria-label="가져올 내용" placeholder="SC|예약번호|2026.11.28|18~21|138,000|이용완료|이름|연락처&#10;HPMONTH|2026-11&#10;HP|2026-11-27|324,000" style="min-height:170px;font-size:14px;font-family:ui-monospace,Menlo,monospace"></textarea></div></div>' +
       '<button class="btn" data-act="sync-go" id="sync-go">가져오기</button><div class="section-f" id="sync-out">' +
