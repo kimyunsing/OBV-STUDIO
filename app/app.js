@@ -478,7 +478,6 @@
       (goal ? '<div class="ring">' + ringSvg(pct) + '<div class="c"><b>' + Math.round(pct * 100) + '%</b><span>목표</span></div></div>' : '') + '</div>' +
       stackBar(sm) + '<div class="hr"></div><div class="pair"><div><span class="k">지출</span><span class="n">' + won(sm.expTotal) + '원</span></div>' +
       '<div><span class="k">순이익</span><span class="n ' + (sm.net >= 0 ? 'pos' : 'neg') + '">' + won(sm.net) + '원</span></div></div></section>';
-    if (S.period === 'month' && goal) h += paceCard(sm, goal);
 
     // 섹터
     var ch = sm.byChannel;
