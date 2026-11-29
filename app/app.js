@@ -582,6 +582,12 @@
     var a = Date.parse(d + 'T00:00:00+09:00'), z = a + DAY;
     return S.data.bookings.filter(function (b) { return b.status !== 'cancelled' && b.status !== 'other' && b.start < z && b.end > a; });
   }
+  /** 지난 스클·아워 예약은 일정이 남아 있지 않아, 읽어 온 결제 기록으로 달력에 표시 */
+  function dayPlatform(d, bs) {
+    return (S.data.platform || []).filter(function (p) {
+      return p.date === d && !/취소/.test(p.status) && !bs.some(function (b) { return b.channel === p.channel; });
+    });
+  }
   function freeView() {
     var t = today(), h = '<p class="section-f">06시부터 24시까지입니다. 색이 칠해진 곳이 예약된 시간이고, 주황색은 아직 입금 전이라 사이트에서 막히지 않은 시간입니다.</p>';
     h += '<div class="list">';
@@ -614,15 +620,22 @@
     for (var i = 0; i < first; i++) h += '<span></span>';
     for (var n = 1; n <= days; n++) {
       var d = ms.slice(0, 8) + pad(n), bs = dayBookings(d);
+      var dots = bs.map(function (b) { return b.status === 'pending' ? 'var(--orange)' : (CH[b.channel] || CH.cal).color; }).concat(dayPlatform(d, bs).map(function (p) { return CH[p.channel].color; }));
       h += '<button class="cd' + (d === t ? ' today' : '') + (d === S.calDay ? ' sel' : '') + '" data-act="cal-day" data-v="' + d + '"><b>' + n + '</b><span class="cdots">' +
-        bs.slice(0, 4).map(function (b) { return '<i style="background:' + (b.status === 'pending' ? 'var(--orange)' : (CH[b.channel] || CH.cal).color) + '"></i>'; }).join('') + '</span></button>';
+        dots.slice(0, 4).map(function (c) { return '<i style="background:' + c + '"></i>'; }).join('') + '</span></button>';
     }
     h += '</div></div>';
     var sel = S.calDay && S.calDay.slice(0, 7) === ms.slice(0, 7) ? S.calDay : (t.slice(0, 7) === ms.slice(0, 7) ? t : null);
     if (sel) {
-      var list = dayBookings(sel);
+      var list = dayBookings(sel), plist = dayPlatform(sel, list);
       h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">' + esc(md(sel)) + '</h2><div class="list">' +
-        (list.length ? list.map(function (b) { return bookingRow(b); }).join('') : '<div class="row"><span class="grow"><span class="s">예약이 없습니다.</span></span></div>') + '</div></section>';
+        list.map(function (b) { return bookingRow(b); }).join('') +
+        plist.map(function (p) {
+          return '<div class="row" style="--inset:32px"><span class="bar-mark" style="background:' + CH[p.channel].color + '"></span><span class="grow"><span class="t b" style="font-size:15px">' +
+            esc(p.time ? String(p.time).split(',').map(function (x) { return x.replace('~', '–') + '시'; }).join(', ') : CH[p.channel].name) + '</span><span class="s">' + CH[p.channel].name + ' · 결제 ' + won(p.gross) + '원</span></span>' +
+            '<span class="badge blue">' + CH[p.channel].short + '</span></div>';
+        }).join('') +
+        (list.length || plist.length ? '' : '<div class="row"><span class="grow"><span class="s">예약이 없습니다.</span></span></div>') + '</div></section>';
     }
     return h;
   }
