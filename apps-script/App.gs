@@ -397,3 +397,17 @@ function appDebug() {
   if (smsErr.length) console.log('문자 오류: ' + smsErr.join(' | '));
   console.log('내일: ' + appTomorrow_().length + '건');
 }
+
+/** 진단용: 외부예약 캘린더 일정의 설명(금액 정보가 들어 있는지 확인) */
+function appExtDescDebug() {
+  var xc = CalendarApp.getCalendarById(PropertiesService.getScriptProperties().getProperty('EXT_CAL_ID'));
+  var evs = xc.getEvents(new Date(Date.now() - 40 * 86400000), new Date(Date.now() + 60 * 86400000));
+  var seen = { SC: 0, HP: 0 };
+  evs.forEach(function (ev) {
+    var src = ev.getTag('extSrc');
+    if (seen[src] >= 3) return;
+    seen[src]++;
+    console.log(src + ' | ' + ev.getTitle() + ' | ' + String(ev.getDescription() || '(설명 없음)').slice(0, 600).replace(/\n/g, ' ⏎ '));
+  });
+  console.log('전체 ' + evs.length + '건');
+}
