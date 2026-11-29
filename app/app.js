@@ -1204,6 +1204,10 @@ function smsSection(b) {
             if (r.ok) { S.data.settings = r.settings; lsSet(DATA_STORE, JSON.stringify(S.data)); render(); toast('목표를 저장했습니다.'); }
           });
         };
+        // 알림 키가 화면 데이터에 없으면 설정을 여는 순간 미리 받아 둡니다 (버튼을 누를 때는 바로 허용 창이 떠야 해서)
+        if (!(S.data.settings && S.data.settings.vapidPublic)) {
+          call('settings', {}).then(function (r) { if (r && r.ok && r.settings) { S.data.settings = r.settings; lsSet(DATA_STORE, JSON.stringify(S.data)); } }).catch(function () {});
+        }
         var on = sh.querySelector('#push-on');
         if (on) on.onclick = function () { enablePush().then(function (ok) { if (ok) { closeSheet(); toast('알림을 켰습니다.'); } }); };
         var test = sh.querySelector('#push-test');
@@ -1224,7 +1228,19 @@ function smsSection(b) {
   }
   function enablePush() {
     var vapid = S.data && S.data.settings && S.data.settings.vapidPublic;
-    if (!vapid) { toast('알림 서버가 아직 준비되지 않았습니다.'); return Promise.resolve(false); }
+    if (!vapid) {
+      // 화면에 남아 있던 예전 데이터에 알림 키가 없을 수 있어, 서버에서 한 번 더 받아 옵니다.
+      return call('settings', {}).then(function (r) {
+        if (r && r.ok && r.settings && r.settings.vapidPublic) {
+          if (S.data) { S.data.settings = r.settings; lsSet(DATA_STORE, JSON.stringify(S.data)); }
+          return enablePushWith(r.settings.vapidPublic);
+        }
+        toast('알림 서버가 아직 준비되지 않았습니다.'); return false;
+      }).catch(function () { toast('연결이 원활하지 않습니다. 다시 눌러 주세요.'); return false; });
+    }
+    return enablePushWith(vapid);
+  }
+  function enablePushWith(vapid) {
     return Notification.requestPermission().then(function (perm) {
       if (perm !== 'granted') { toast('알림이 허용되지 않았습니다.'); return false; }
       return navigator.serviceWorker.ready.then(function (reg) {
