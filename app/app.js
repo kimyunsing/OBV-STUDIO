@@ -149,6 +149,7 @@
   function periodRange(p) {
     var t = today();
     if (p === 'last') { var ls = monthStart(addDays(monthStart(t), -1)); return { from: ls, to: monthEnd(ls), label: Number(ls.slice(5, 7)) + '월', months: 1 }; }
+    if (p === 'next') { var ns = addDays(monthEnd(t), 1); return { from: ns, to: monthEnd(ns), label: Number(ns.slice(5, 7)) + '월', months: 1 }; }
     if (p === 'year') return { from: t.slice(0, 4) + '-01-01', to: t.slice(0, 4) + '-12-31', label: t.slice(0, 4) + '년', months: Number(t.slice(5, 7)) };
     return { from: monthStart(t), to: monthEnd(t), label: Number(t.slice(5, 7)) + '월', months: 1 };
   }
@@ -261,7 +262,7 @@
   function errorLine() { return S.error ? '<div class="section-f" style="color:var(--red-text)">' + esc(S.error) + '</div>' : ''; }
 
   function periodSeg() {
-    var opts = [['month', '이번 달'], ['last', '지난 달'], ['year', '올해']];
+    var opts = [['last', '지난 달'], ['month', '이번 달'], ['next', '다음 달'], ['year', '올해']];
     return '<div class="seg" role="group" aria-label="기간">' + opts.map(function (o) {
       return '<button data-act="period" data-v="' + o[0] + '" aria-pressed="' + (S.period === o[0]) + '">' + o[1] + '</button>';
     }).join('') + '</div>';
