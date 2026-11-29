@@ -153,11 +153,7 @@
       if (b.channel === 'site') {
         if (b.status !== 'confirmed') { if (b.date <= today()) unpaid.push(b); return; }
         items.push({ amount: amountOf(b), sector: b.sector, channel: 'site', b: b });
-      } else if (b.channel === 'SC' || b.channel === 'HP') {
-        var a = amountOf(b);
-        if (a == null) { needAmount.push(b); return; }
-        items.push({ amount: a, sector: 'rental', channel: b.channel, b: b });
-      } else if (b.manualAmount != null) {
+      } else if (b.channel === 'cal' && b.manualAmount != null) {
         items.push({ amount: b.manualAmount, sector: b.sector || 'rental', channel: 'cal', b: b });
       }
     });
@@ -165,7 +161,14 @@
       if (r.date < pr.from || r.date > pr.to) return;
       items.push({ amount: r.amount, sector: r.sector || 'other', channel: 'manual', r: r });
     });
-    return { items: items, needAmount: needAmount, unpaid: unpaid };
+    // 스페이스클라우드·아워플레이스: 호스트센터에서 읽어 온 결제 금액 (취소 건 제외)
+    var fees = 0;
+    (S.data.platform || []).forEach(function (p) {
+      if (p.date < pr.from || p.date > pr.to || /취소/.test(p.status) || !p.gross) return;
+      items.push({ amount: p.gross, sector: 'rental', channel: p.channel, p: p });
+      fees += p.fee || 0;
+    });
+    return { items: items, needAmount: needAmount, unpaid: unpaid, fees: fees };
   }
 
   function summarize(pr) {
@@ -178,8 +181,8 @@
       if (it.sector === 'rental') byChannel[it.channel] = (byChannel[it.channel] || 0) + it.amount;
     });
     var exp = (S.data ? S.data.expenses : []).filter(function (x) { return x.date >= pr.from && x.date <= pr.to; });
-    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0);
-    return { total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
+    var expTotal = exp.reduce(function (a, x) { return a + x.amount; }, 0) + (rv.fees || 0);
+    return { feeTotal: rv.fees || 0, total: total, bySector: bySector, byChannel: byChannel, counts: counts, expTotal: expTotal, net: total - expTotal, rv: rv, exp: exp };
   }
 
   /* ---------- 화면 ---------- */
@@ -204,6 +207,7 @@
     else if (r.name === 'bookings') root.innerHTML = bookingsScreen();
     else if (r.name === 'revenue') root.innerHTML = revenueScreen();
     else if (r.name === 'expenses') root.innerHTML = expensesScreen();
+    else if (r.name === 'sync') root.innerHTML = syncScreen();
     else root.innerHTML = homeScreen();
     setRefreshSpin(S.loading);
   }
@@ -277,7 +281,6 @@
       (sm.bySector.other ? sectorRow('other', '기타', (sm.counts.other || 0) + '건', sm.bySector.other) : '') +
       '</div>';
     var warn = [];
-    if (sm.rv.needAmount.length) warn.push('스클·아워 금액 입력 필요 ' + sm.rv.needAmount.length + '건');
     if (sm.rv.unpaid.length) warn.push('입금 확인 안 된 사이트 예약 ' + sm.rv.unpaid.length + '건');
     if (warn.length) h += '<a class="section-f" href="#/revenue" style="color:var(--orange-text)">' + esc(warn.join(' · ')) + ' ›</a>';
     h += '</section>';
@@ -418,10 +421,16 @@
       if (b.status === 'confirmed') h += '<button class="btn danger" data-act="unconfirm" data-key="' + esc(b.key) + '">확정 취소 (입금 대기로 되돌리기)</button>';
       if (b.status !== 'cancelled') h += '<button class="btn danger" data-act="cancel" data-key="' + esc(b.key) + '">예약 취소</button>';
     } else {
-      h += '<div class="list">' + kvRow('내용', b.title || '-') +
-        kvRow('금액', b.manualAmount != null ? won(b.manualAmount) + '원' : '입력 필요') + '</div>';
-      h += '<button class="btn tinted" data-act="set-amount" data-key="' + esc(b.key) + '">' + (b.manualAmount != null ? '금액 수정' : '금액 입력') + '</button>';
-      if (b.channel === 'SC' || b.channel === 'HP') h += '<div class="section-f">' + CH[b.channel].name + ' 예약입니다. 고객 연락과 결제는 ' + CH[b.channel].name + '에서 진행됩니다.</div>';
+      if (b.channel === 'SC' || b.channel === 'HP') {
+        var pm = (S.data.platform || []).filter(function (p) { return p.channel === b.channel && p.date === b.date && !/취소/.test(p.status); });
+        h += '<div class="list">' + kvRow('내용', b.title || '-') +
+          kvRow('결제 금액', pm.length === 1 ? won(pm[0].gross) + '원 (수수료 ' + won(pm[0].fee) + '원)' : pm.length ? '매출 탭에서 확인' : '아직 수집 전이거나 직접 막아둔 시간') + '</div>';
+        h += '<div class="section-f">' + CH[b.channel].name + ' 일정입니다. 고객 연락과 결제는 ' + CH[b.channel].name + '에서 진행됩니다.</div>';
+      } else {
+        h += '<div class="list">' + kvRow('내용', b.title || '-') +
+          kvRow('금액', b.manualAmount != null ? won(b.manualAmount) + '원' : '입력 필요') + '</div>';
+        h += '<button class="btn tinted" data-act="set-amount" data-key="' + esc(b.key) + '">' + (b.manualAmount != null ? '금액 수정' : '금액 입력') + '</button>';
+      }
     }
     h += errorLine() + '</main>';
     return h;
@@ -438,13 +447,7 @@
     h += periodSeg();
     h += '<section class="card"><span class="total-label">' + esc(pr.label) + ' 총 매출</span><span class="total-num">' + won(sm.total) + '<small>원</small></span>' + stackBar(sm) + '</section>';
 
-    if (sm.rv.needAmount.length) {
-      h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">금액 입력 필요 · 스페이스클라우드·아워플레이스</h2><div class="list">' +
-        sm.rv.needAmount.map(function (b) {
-          return '<button class="row" data-act="set-amount" data-key="' + esc(b.key) + '" style="--inset:16px"><span class="grow"><span class="t" style="font-size:15px">' + esc(mdShort(b.date) + ' ' + timeRange(b)) + '</span>' +
-            '<span class="s">' + esc(CH[b.channel].name + ' · ' + (b.title || '')) + '</span></span><span class="v" style="color:var(--blue);font-size:15px">입력</span></button>';
-        }).join('') + '</div><p class="section-f">플랫폼 금액 자동 수집을 붙이기 전까지는 여기서 입력합니다.</p></section>';
-    }
+    if (S.data.platformAt) h += '<p class="section-f">스페이스클라우드·아워플레이스 금액은 호스트센터에서 읽어 옵니다. 마지막 수집 ' + esc(mdShort(kstDate(S.data.platformAt)) + ' ' + hm(S.data.platformAt)) + '</p>';
     if (sm.rv.unpaid.length) {
       h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">입금 확인 안 된 지난 사이트 예약</h2><div class="list">' +
         sm.rv.unpaid.map(function (b) { return bookingRow(b); }).join('') + '</div><p class="section-f">확정된 예약만 매출에 들어갑니다. 받은 예약이면 열어서 확정해 주세요.</p></section>';
@@ -456,9 +459,12 @@
       var name = SECTORS[sec].name;
       h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400"><span>' + esc(name) + '</span><span>' + won(sm.bySector[sec] || 0) + '원</span></h2><div class="list">';
       if (!items.length) h += '<div class="row"><span class="grow"><span class="s">' + (sec === 'furniture' ? '판매가 시작되면 + 버튼으로 기록합니다.' : '이 기간 매출이 없습니다.') + '</span></span></div>';
-      items.sort(function (a, b) { return (a.b ? a.b.start : 0) - (b.b ? b.b.start : 0) || String(a.r ? a.r.date : '').localeCompare(b.r ? b.r.date : ''); });
+      var dateOf = function (it) { return it.b ? it.b.date : it.r ? it.r.date : it.p.date; };
+      items.sort(function (a, b) { return dateOf(a) < dateOf(b) ? -1 : dateOf(a) > dateOf(b) ? 1 : 0; });
       items.forEach(function (it) {
-        if (it.r) {
+        if (it.p) {
+          h += '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(CH[it.channel].name) + '</span><span class="s">' + esc(mdShort(it.p.date)) + (it.p.time ? ' · ' + esc(it.p.time) + '시' : '') + ' · 수수료 ' + won(it.p.fee) + '</span></span><span class="v strong">' + won(it.amount) + '</span></div>';
+        } else if (it.r) {
           h += '<button class="row" data-act="revenue-detail" data-id="' + esc(it.r.id) + '"><span class="grow"><span class="t" style="font-size:15px">' + esc(it.r.memo || name) + '</span><span class="s">' + esc(mdShort(it.r.date)) + ' · 직접 입력</span></span><span class="v strong">' + won(it.amount) + '</span></button>';
         } else {
           h += '<a class="row" href="#/booking/' + encodeURIComponent(it.b.key) + '"><span class="grow"><span class="t" style="font-size:15px">' + esc(bookingTitle(it.b)) + '</span><span class="s">' + esc(mdShort(it.b.date) + ' · ' + (CH[it.channel] || CH.cal).name) + '</span></span><span class="v strong">' + won(it.amount) + '</span></a>';
@@ -480,6 +486,7 @@
     h += '<section class="card"><span class="total-label">' + esc(pr.label) + ' 지출</span><span class="total-num">' + won(sm.expTotal) + '<small>원</small></span>' +
       (Object.keys(byCat).length ? '<div class="legend">' + Object.keys(byCat).sort(function (a, b) { return byCat[b] - byCat[a]; }).map(function (c) { return '<span>' + esc(c) + ' ' + won(byCat[c]) + '</span>'; }).join('') + '</div>' : '') +
       '<div class="hr"></div><div class="pair"><div><span class="k">매출</span><span class="n">' + won(sm.total) + '원</span></div><div><span class="k">순이익</span><span class="n ' + (sm.net >= 0 ? 'pos' : 'neg') + '">' + won(sm.net) + '원</span></div></div></section>';
+    if (sm.feeTotal) h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">자동 계산</h2><div class="list"><div class="row"><span class="grow"><span class="t">플랫폼 수수료</span><span class="s">스페이스클라우드·아워플레이스 · 결제 금액에서 빠지는 금액</span></span><span class="v strong">' + won(sm.feeTotal) + '</span></div></div></section>';
     if (!sm.exp.length) {
       h += '<div class="empty">아직 입력한 지출이 없습니다.<br><button class="link-btn" data-act="add-expense">지출 추가하기</button></div>';
     } else {
@@ -492,6 +499,44 @@
           }).join('') + '</div></section>';
       });
     }
+    h += errorLine() + '</main>';
+    return h;
+  }
+
+  /* ---------- 플랫폼 동기화 (호스트센터에서 읽은 값을 붙여 넣는 화면) ---------- */
+  function parseSync(text) {
+    var rows = [], months = [], bad = 0;
+    String(text || '').split(/\n/).forEach(function (line) {
+      var p = line.trim().split('|').map(function (x) { return x.trim(); });
+      if (!p[0]) return;
+      var d, g;
+      if (p[0] === 'SC' && p.length >= 5) {
+        d = p[2].replace(/\./g, '-'); g = Number(p[4].replace(/\D/g, ''));
+        var cancelled = /취소/.test(p[5] || '');
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && /^\d+$/.test(p[1]) && g) rows.push({ channel: 'SC', no: p[1], date: d, time: p[3], gross: g, fee: cancelled ? 0 : Math.round(g / 11), status: p[5] || '' });
+        else bad++;
+      } else if (p[0] === 'HP' && p.length >= 3) {
+        d = p[1].replace(/\./g, '-'); var net = Number(p[2].replace(/\D/g, ''));
+        if (/^\d{4}-\d{2}-\d{2}$/.test(d) && net) { g = Math.round(net / 0.9); rows.push({ channel: 'HP', no: 'D' + d, date: d, time: '', gross: g, fee: g - net, status: '정산 기준' }); }
+        else bad++;
+      } else if (p[0] === 'HPMONTH' && /^\d{4}-\d{2}$/.test(p[1] || '')) months.push(p[1]);
+      else bad++;
+    });
+    return { rows: rows, months: months, bad: bad };
+  }
+
+  function syncScreen() {
+    var todo = S.data.scTodo || [];
+    var h = '<main class="screen">' + header('스페이스클라우드 · 아워플레이스', '동기화');
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">스페이스클라우드에 막아야 할 시간 · <span id="sctodo-count">' + todo.length + '</span>건</h2><div class="list" id="sctodo">' +
+      (todo.length ? todo.map(function (t) { return '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(t.start + ' ~ ' + t.end) + '</span><span class="s">' + esc(t.from) + ' 예약</span></span></div>'; }).join('') :
+        '<div class="row"><span class="grow"><span class="s">막아야 할 시간이 없습니다.</span></span></div>') + '</div>' +
+      '<p class="section-f">확정된 사이트 예약과 아워플레이스 예약 중, 스페이스클라우드 캘린더에 아직 안 막힌 시간입니다.</p></section>';
+    h += '<section class="section"><h2 class="section-h" style="margin:0;font-weight:400">금액 가져오기</h2>' +
+      '<div class="list"><div class="field" style="align-items:flex-start"><textarea id="sync-in" rows="8" aria-label="가져올 내용" placeholder="SC|예약번호|2026.11.28|18~21|138,000|이용완료&#10;HPMONTH|2026-11&#10;HP|2026-11-27|324,000" style="min-height:170px;font-size:14px;font-family:ui-monospace,Menlo,monospace"></textarea></div></div>' +
+      '<button class="btn" data-act="sync-go" id="sync-go">가져오기</button><div class="section-f" id="sync-out">' +
+      (S.data.platformAt ? '마지막 수집 ' + esc(mdShort(kstDate(S.data.platformAt)) + ' ' + hm(S.data.platformAt)) + ' · 저장된 건 ' + (S.data.platform || []).length + '건' : '아직 수집한 적이 없습니다.') + '</div>' +
+      '<p class="section-f">SC 줄은 결제 금액(수수료 1/11 자동 계산), HP 줄은 아워플레이스 캘린더의 날짜별 정산 금액(수수료 10% 역산)입니다.</p></section>';
     h += errorLine() + '</main>';
     return h;
   }
@@ -687,6 +732,7 @@
       '</span></span>' + (standalone && pushOk && perm !== 'denied' ? '<button class="link-btn" id="push-on">' + (perm === 'granted' ? '다시 연결' : '켜기') + '</button>' : '') + '</div>' +
       (perm === 'granted' ? '<button class="row" id="push-test"><span class="grow"><span class="t" style="color:var(--blue)">테스트 알림 보내기</span></span></button>' : '') +
       '</div>' + (!standalone ? '<p class="section-f">사파리 공유 버튼 → "홈 화면에 추가"로 앱을 설치한 뒤 거기서 알림을 켜 주세요.</p>' : '') + '</section>' +
+      '<div class="list"><a class="row" href="#/sync" data-act="sheet-close"><span class="grow"><span class="t">플랫폼 동기화</span><span class="s">스클·아워 금액, 스클에 막아야 할 시간</span></span>' + CHEV + '</a></div>' +
       '<div class="list"><button class="row" id="refresh-all"><span class="grow"><span class="t" style="color:var(--blue)">새로고침</span></span></button>' +
       '<button class="row" id="logout"><span class="grow"><span class="t" style="color:var(--red-text)">로그아웃</span></span></button></div>',
       function (sh) {
@@ -742,6 +788,17 @@
     if (act === 'bview') { S.bookingsView = el.getAttribute('data-v'); render(); return; }
     if (act === 'settings') { settingsSheet(); return; }
     if (act === 'add-expense') { expenseSheet(); return; }
+    if (act === 'sync-go') {
+      var ps = parseSync(document.getElementById('sync-in').value), so = document.getElementById('sync-out');
+      if (!ps.rows.length && !ps.months.length) { so.textContent = '가져올 줄이 없습니다.' + (ps.bad ? ' (형식이 맞지 않는 줄 ' + ps.bad + '개)' : ''); return; }
+      el.disabled = true; so.textContent = '저장 중…';
+      call('platformSync', { rows: ps.rows, replaceHpMonths: ps.months }).then(function (r) {
+        if (!r.ok) throw new Error();
+        var msg = '완료: 새로 ' + r.added + '건 · 갱신 ' + r.updated + '건 · 삭제 ' + r.removed + '건' + (ps.bad ? ' · 형식 오류 ' + ps.bad + '줄' : '');
+        return load(true).then(function () { var o = document.getElementById('sync-out'); if (o) o.textContent = msg; });
+      }).catch(function () { el.disabled = false; so.textContent = '저장하지 못했습니다.'; });
+      return;
+    }
     if (act === 'add-revenue') { revenueSheet(); return; }
     if (act === 'expense-detail') { itemSheet('expense', el.getAttribute('data-id')); return; }
     if (act === 'revenue-detail') { itemSheet('revenue', el.getAttribute('data-id')); return; }

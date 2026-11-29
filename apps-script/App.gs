@@ -7,7 +7,8 @@ var APP_TABS = {
   expense: { name: '지출', headers: ['ID', '날짜', '분류', '금액', '메모', '입력 시각'] },
   revenue: { name: '직접 매출', headers: ['ID', '날짜', '섹터', '금액', '내용', '연결 예약', '입력 시각'] },
   sms: { name: '문자 기록', headers: ['예약 키', '문자', '보낸 시각'] },
-  push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] }
+  push: { name: '알림 기기', headers: ['endpoint', 'subscription', '등록 시각'] },
+  platform: { name: '플랫폼 매출', headers: ['키', '채널', '예약번호', '날짜', '시간', '결제 금액', '수수료', '상태', '갱신 시각'] }
 };
 var APP_DEFAULT_GOAL = 8000000;
 var STUDIO_ADDRESS = '서울 송파구 올림픽로10길 50, 2층';
@@ -49,6 +50,7 @@ function appPost_(b) {
     case 'pushSub': return appPushSub_(b.sub);
     case 'pushUnsub': return appPushUnsub_(b.endpoint);
     case 'pushTest': return appPushTest_();
+    case 'platformSync': return appPlatformSync_(b.rows, b.replaceHpMonths);
   }
   return { ok: false, error: 'op' };
 }
@@ -198,6 +200,16 @@ function appData_(from, to) {
     if (ln) { b.manualAmount = ln.amount; b.manualId = ln.id; }
     bookings.push(b);
   });
+  // 스페이스클라우드에 아직 안 막힌 시간: 확정된 사이트 예약·아워플레이스 예약 중, 그 시간을 덮는 스클 일정이 없는 것
+  var nowMs = Date.now();
+  var scEvents = bookings.filter(function (x) { return x.channel === 'SC'; });
+  var fmt = function (ms) { return Utilities.formatDate(new Date(ms), 'Asia/Seoul', 'yyyy-MM-dd HH:mm'); };
+  var scTodo = bookings.filter(function (x) {
+    if (x.end <= nowMs) return false;
+    if (!(x.channel === 'HP' || ((x.channel === 'site' || x.channel === 'cal') && x.status === 'confirmed'))) return false;
+    return !scEvents.some(function (sc) { return sc.start <= x.start && sc.end >= x.end; });
+  }).map(function (x) { return { start: fmt(x.start), end: fmt(x.end), from: x.channel === 'HP' ? '아워플레이스' : '사이트' }; });
+
   // 다른 채널 예약을 막으려고 스페이스클라우드·아워플레이스에 직접 넣어둔 일정(같은 시간)은 중복이라 뺌
   bookings = bookings.filter(function (x) {
     if (x.channel !== 'SC' && x.channel !== 'HP') return true;
@@ -209,12 +221,18 @@ function appData_(from, to) {
   });
   bookings.sort(function (a, b) { return a.start - b.start; });
 
+  var platform = appRows_('platform').map(function (r) {
+    return { key: String(r[0]), channel: String(r[1]), no: String(r[2]), date: appDateStr_(r[3]), time: String(r[4] || ''), gross: Number(r[5]) || 0, fee: Number(r[6]) || 0, status: String(r[7] || ''), at: r[8] instanceof Date ? r[8].getTime() : 0 };
+  });
+  var platformAt = platform.reduce(function (m, x) { return Math.max(m, x.at); }, 0);
+  platform = platform.filter(function (x) { return x.date >= from && x.date <= to; });
+
   var expenses = appRows_('expense').map(function (r) {
     return { id: String(r[0]), date: appDateStr_(r[1]), category: String(r[2] || ''), amount: Number(r[3]) || 0, memo: String(r[4] || '') };
   }).filter(function (x) { return x.date >= from && x.date <= to; });
   revenues = revenues.filter(function (x) { return x.date >= from && x.date <= to; });
 
-  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, settings: appSettings_() };
+  return { ok: true, today: today, now: Date.now(), from: from, to: to, bookings: bookings, expenses: expenses, revenues: revenues, platform: platform, platformAt: platformAt, scTodo: scTodo, settings: appSettings_() };
 }
 
 function appWhen_(s, e) {
@@ -410,4 +428,37 @@ function appExtDescDebug() {
     console.log(src + ' | ' + ev.getTitle() + ' | ' + String(ev.getDescription() || '(설명 없음)').slice(0, 600).replace(/\n/g, ' ⏎ '));
   });
   console.log('전체 ' + evs.length + '건');
+}
+
+/* ---------- 스페이스클라우드·아워플레이스 금액 (호스트센터에서 읽어 온 값) ---------- */
+function appPlatformSync_(rows, replaceHpMonths) {
+  if (!Array.isArray(rows) || rows.length > 400) return { ok: false, error: 'rows' };
+  var lock = LockService.getScriptLock();
+  lock.waitLock(20000);
+  try {
+    var sh = appTab_('platform');
+    var vals = sh.getDataRange().getValues();
+    var idx = {}, keep = {}, added = 0, updated = 0, removed = 0, now = new Date();
+    for (var i = 1; i < vals.length; i++) idx[String(vals[i][0])] = i + 1;
+    rows.forEach(function (r) {
+      var ch = r.channel === 'HP' ? 'HP' : r.channel === 'SC' ? 'SC' : null;
+      var date = String(r.date || ''), no = String(r.no || '').replace(/[^0-9A-Za-z-]/g, '').slice(0, 40);
+      if (!ch || !isDateStr_(date) || !no) return;
+      var key = ch + ':' + no;
+      keep[key] = true;
+      var row = [key, ch, "'" + no, "'" + date, "'" + String(r.time || '').slice(0, 20), Math.max(0, Math.round(Number(r.gross) || 0)), Math.max(0, Math.round(Number(r.fee) || 0)), String(r.status || '').slice(0, 20), now];
+      if (idx[key]) { sh.getRange(idx[key], 1, 1, row.length).setValues([row]); updated++; }
+      else { sh.appendRow(row); idx[key] = sh.getLastRow(); added++; }
+    });
+    // 아워플레이스는 날짜별 합계로 받으므로, 다시 읽은 달에서 사라진 날짜(취소)는 지움
+    var months = (Array.isArray(replaceHpMonths) ? replaceHpMonths : []).filter(function (m) { return /^\d{4}-\d{2}$/.test(m); });
+    if (months.length) {
+      vals = sh.getDataRange().getValues();
+      for (var j = vals.length - 1; j >= 1; j--) {
+        var k = String(vals[j][0]), d = appDateStr_(vals[j][3]);
+        if (String(vals[j][1]) === 'HP' && months.indexOf(d.slice(0, 7)) >= 0 && !keep[k]) { sh.deleteRow(j + 1); removed++; }
+      }
+    }
+    return { ok: true, added: added, updated: updated, removed: removed };
+  } finally { lock.releaseLock(); }
 }
