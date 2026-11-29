@@ -18,6 +18,19 @@
     {
       "source": "/gallery-admin",
       "destination": "/gallery-admin.html"
+    },
+    {
+      "source": "/cal/:k",
+      "destination": "/api/cal?k=:k"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/app/(.*)",
+      "headers": [
+        { "key": "X-Robots-Tag", "value": "noindex, nofollow" },
+        { "key": "Cache-Control", "value": "no-cache" }
+      ]
     }
   ]
 }
