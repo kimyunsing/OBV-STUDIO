@@ -310,9 +310,13 @@ function appRowToV_(row, sMs, eMs) {
     startMin: Math.round((sMs - kstMidnightMs_(date)) / 60000), endMin: Math.round((eMs - kstMidnightMs_(date)) / 60000)
   };
   var kind = String(d[3] || '');
-  if (kind.indexOf(CONFIG.PROFILE.label) === 0) {
+  var LOOKBOOK = '룩북 촬영';   // 룩북은 프로필 촬영과 같은 방식(상품 = tier)으로 예약됨
+  if (kind.indexOf(CONFIG.PROFILE.label) === 0 || kind.indexOf(LOOKBOOK) === 0) {
+    var isLook = kind.indexOf(LOOKBOOK) === 0, tname = kind.replace(isLook ? LOOKBOOK : CONFIG.PROFILE.label, '').trim();
     v.type = 'profile';
-    v.tier = CONFIG.PROFILE.tiers.filter(function (t) { return kind.indexOf(t.name) >= 0; })[0] || { name: kind.replace(CONFIG.PROFILE.label, '').trim(), concepts: 1 };
+    v.tier = CONFIG.PROFILE.tiers.filter(function (t) { return (t.group === 'lookbook') === isLook && t.name === tname; })[0] ||
+      CONFIG.PROFILE.tiers.filter(function (t) { return (t.group === 'lookbook') === isLook && kind.indexOf(t.name) >= 0; })[0] ||
+      (isLook ? { name: tname, group: 'lookbook' } : { name: tname, concepts: 1 });
     v.guests = 1;
   } else if (kind.indexOf(CONFIG.EXHIBIT.label) === 0) {
     v.type = 'exhibit';
@@ -366,7 +370,7 @@ function appDayBeforeText_(v) {
   var when = whenText_(v);
   var lines = ['안녕하세요, OBVIO STUDIO입니다 :)', ''];
   if (v.type === 'profile') {
-    lines.push('내일 ' + when + ' 프로필 촬영 관련하여 안내드립니다.', '');
+    lines.push('내일 ' + when + ' ' + (v.tier && v.tier.group === 'lookbook' ? '룩북 촬영' : '프로필 촬영') + ' 관련하여 안내드립니다.', '');
     lines.push('- 주소: ' + STUDIO_ADDRESS);
     lines.push('- 촬영 관련 안내는 함께 보내드리는 이미지를 확인 부탁드립니다.');
   } else {
