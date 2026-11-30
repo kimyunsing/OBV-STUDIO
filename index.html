@@ -386,6 +386,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         <button type="button" class="bk-tab on" data-bk-type="rental" role="tab">대관</button>
         <button type="button" class="bk-tab" data-bk-type="exhibit" role="tab">전시·팝업·플리마켓</button>
         <button type="button" class="bk-tab" data-bk-type="profile" role="tab">프로필 촬영</button>
+        <button type="button" class="bk-tab" data-bk-type="lookbook" role="tab" hidden>룩북 촬영</button>
       </div>
 
       <div class="bk-intro" id="bk-intro">
@@ -663,7 +664,13 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     return late(d, t[0]) && free(exBusy(d, pl.days), t[0], t[1]) ? 'open' : 'full';
   }
   function tierById(id) { var t = null; (S.cfg ? S.cfg.profile.tiers : []).forEach(function (x) { if (x.id === id) t = x; }); return t; }
-  function minTier() { return S.cfg.profile.tiers.reduce(function (a, b) { return a.minutes <= b.minutes ? a : b; }); }
+  /* 룩북 촬영: 서버에서는 프로필 촬영과 같은 방식(상품 = tier)으로 받고, group이 'lookbook'인 상품만 따로 탭으로 보여줌 */
+  function isShoot() { return S.type === 'profile' || S.type === 'lookbook'; }
+  function isLook(t) { return !!t && t.group === 'lookbook'; }
+  function shootTiers() { var lb = S.type === 'lookbook'; return (S.cfg ? S.cfg.profile.tiers : []).filter(function (t) { return isLook(t) === lb; }); }
+  function hasLookbook() { return !!(S.cfg && S.cfg.profile.tiers.some(isLook)); }
+  function durText(m) { return m >= 60 && m % 60 === 0 ? (m / 60) + '시간' : '약 ' + m + '분'; }
+  function minTier() { return shootTiers().reduce(function (a, b) { return a.minutes <= b.minutes ? a : b; }); }
 
   /* ── 규칙 계산 (서버와 같은 규칙) ── */
   function dayState(d) {
@@ -733,7 +740,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
   function basePrice() {
     var R = S.cfg.rental;
     if (S.type === 'exhibit') return { total: planById(S.plan).price, lines: [] };
-    if (S.type === 'profile') {
+    if (isShoot()) {
       var t = tierById(S.tier);
       if (!(t.listPrice > t.price)) return { total: t.price, lines: [] };
       return { total: t.price, lines: [['정가', won(t.listPrice)], ['할인 ' + pct(t) + '%', '−' + won(t.listPrice - t.price)]] };
@@ -837,8 +844,11 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
   function render() {
     // 예약 서버가 아직 전시·팝업을 모르면(설정 없음) 대관 탭으로
     if (S.type === 'exhibit' && S.cfg && !hasExhibit()) { S.type = 'rental'; S.date = null; clearSlot(); }
-    document.querySelectorAll('.bk-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.bkType === S.type); if (t.dataset.bkType === 'exhibit') t.hidden = !!S.cfg && !hasExhibit(); });   // 처음부터 보이고, 서버에 전시 설정이 없을 때만 숨김
-    var isP = S.type === 'profile', isX = S.type === 'exhibit';
+    if (S.type === 'lookbook' && S.cfg && !hasLookbook()) { S.type = 'rental'; S.date = null; clearSlot(); }
+    // 프로필 ↔ 룩북 탭을 오가면 다른 쪽에서 고른 상품은 풀기
+    if (S.cfg && isShoot() && S.tier && isLook(tierById(S.tier)) !== (S.type === 'lookbook')) { S.tier = null; clearSlot(); }
+    document.querySelectorAll('.bk-tab').forEach(function (t) { t.classList.toggle('on', t.dataset.bkType === S.type); if (t.dataset.bkType === 'exhibit') t.hidden = !!S.cfg && !hasExhibit(); if (t.dataset.bkType === 'lookbook') t.hidden = !hasLookbook(); });   // 전시 탭은 처음부터 보이고 서버 설정이 없을 때만 숨김, 룩북 탭은 서버에 룩북 상품이 있을 때만 보임
+    var isP = isShoot(), isX = S.type === 'exhibit';
     $('bk-step-tier').hidden = !(isP || isX);
     if ($('bk-intro')) $('bk-intro').hidden = isP || isX;   // 대관 탭에서만 공간 요약 표시
     $('bk-step-time').hidden = !S.date || isX;
@@ -856,14 +866,14 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
   }
 
   function renderTiers() {
-    var P = S.cfg.profile;
-    $('bk-tiers').innerHTML = P.tiers.map(function (t) {
+    var P = S.cfg.profile, lb = S.type === 'lookbook', list = shootTiers();
+    $('bk-tiers').innerHTML = list.map(function (t) {
       return '<button type="button" class="bk-tier' + (S.tier === t.id ? ' on' : '') + '" data-tier="' + t.id + '" aria-pressed="' + (S.tier === t.id) + '">' +
         '<span class="bk-radio"></span><span class="bk-tier-txt"><span class="bk-tier-name">' + esc(t.name) + '</span>' +
-        '<span class="bk-tier-meta">' + t.concepts + '컨셉 · 약 ' + t.minutes + '분</span></span>' +
+        '<span class="bk-tier-meta">' + (lb ? esc(t.detail || durText(t.minutes)) : t.concepts + '컨셉 · 약 ' + t.minutes + '분') + '</span></span>' +
         '<span class="bk-tier-price">' + (t.listPrice > t.price ? '<s>' + won(t.listPrice) + '</s><span><em>' + pct(t) + '%</em> ' + won(t.price) + '</span>' : won(t.price)) + '</span></button>';
     }).join('');
-    $('bk-tier-note').textContent = P.priceNote || '';
+    $('bk-tier-note').textContent = (lb ? (list[0] && list[0].note) : P.priceNote) || '';
   }
 
   function renderPlans() {
@@ -939,8 +949,9 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     $('bk-name').placeholder = biz ? '상호 (사업자등록증 기준)' : '';
     $('bk-name').setAttribute('autocomplete', biz ? 'organization' : 'name');
     var isX = S.type === 'exhibit';
-    $('bk-purpose-label').innerHTML = isX ? '전시 내용' : isR ? '촬영 내용' : '촬영 용도<span class="bk-opt">선택</span>';
-    $('bk-purpose').placeholder = isX ? '예: 브랜드 팝업, 작품 전시, 플리마켓' : isR ? '예: 의류 룩북, 유튜브 콘텐츠, 제품 촬영' : '예: 배우 프로필, 이력서, SNS';
+    var isL = S.type === 'lookbook';
+    $('bk-purpose-label').innerHTML = isX ? '전시 내용' : isR ? '촬영 내용' : isL ? '착장 수 · 레퍼런스' : '촬영 용도<span class="bk-opt">선택</span>';
+    $('bk-purpose').placeholder = isX ? '예: 브랜드 팝업, 작품 전시, 플리마켓' : isR ? '예: 의류 룩북, 유튜브 콘텐츠, 제품 촬영' : isL ? '예: 여성 의류 10착장, 레퍼런스 링크' : '예: 배우 프로필, 이력서, SNS';
     renderPay();
     renderSummary();
   }
@@ -953,7 +964,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       ['종류', '전시·팝업·플리마켓 · ' + planName(pl)],
       ['기간', dateText(S.date) + ' ' + hm(t[0]) + ' – ' + dateText(exEnd(S.date, pl)) + ' ' + hm(t[1] - (pl.days - 1) * 1440)]
     ] : [
-      ['종류', isR ? (S.full ? '대관 · 종일' : '대관') : '프로필 촬영 · ' + tierById(S.tier).name],
+      ['종류', isR ? (S.full ? '대관 · 종일' : '대관') : (S.type === 'lookbook' ? '룩북 촬영 · ' : '프로필 촬영 · ') + tierById(S.tier).name],
       ['일시', dateText(S.date) + ' ' + hm(t[0]) + '–' + hm(t[1])]
     ];
     if (isR) rows.push(['인원', S.full ? (R.fullDay.note || '인원 무제한') : S.guests + '명']);
@@ -966,7 +977,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     var html = rows.map(function (r) { return row(r); }).join('');
     html += pr.lines.map(function (l, i) { return row(l, i === 0 ? ' bk-sep' : ''); }).join('');
     html += row(['결제 금액', won(pr.total)], ' bk-total' + (pr.lines.length ? '' : ' bk-sep'));
-    var note = isX ? S.cfg.exhibit.priceNote : isR ? R.priceNote : S.cfg.profile.priceNote;
+    var note = isX ? S.cfg.exhibit.priceNote : isR ? R.priceNote : S.type === 'lookbook' ? (tierById(S.tier).note || '') : S.cfg.profile.priceNote;
     $('bk-summary').innerHTML = html + (note ? '<p class="sp-price-note" style="margin-top:12px;">' + esc(note) + '</p>' : '');
   }
 
@@ -1051,7 +1062,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     $('bk-submit-err').textContent = '';
     if (!ok) { var firstErr = document.querySelector('#bk-step-form .auth-input.err'); if (firstErr) firstErr.focus(); return; }
 
-    var payload = { type: S.type, date: S.date, name: name, phone: phone, email: email, purpose: purpose,
+    var payload = { type: S.type === 'lookbook' ? 'profile' : S.type, date: S.date, name: name, phone: phone, email: email, purpose: purpose,
       car: $('bk-car').value.trim(), memo: $('bk-memo').value.trim(), agree: true, website: $('bk-website').value, pay: S.pay, cust: S.cust };
     if (bizTransfer) { payload.taxInvoice = S.tax; if (S.tax) payload.bizFile = S.bizFile; }
     if (perTransfer) { payload.cashReceipt = S.rcpt; if (S.rcpt) payload.receiptNo = rnum; }
@@ -1154,7 +1165,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       if (b.dataset.full) { S.full = true; S.start = S.hours = null; render(); scrollTo('bk-step-form'); return; }
       if (b.dataset.start) {
         S.full = false; S.start = +b.dataset.start; S.hours = null;
-        if (S.type === 'profile') { render(); scrollTo('bk-step-form'); return; }
+        if (isShoot()) { render(); scrollTo('bk-step-form'); return; }
         render();
         setTimeout(function () { var l = $('bk-dur-label'); if (l) l.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, 60);
         return;
@@ -1201,7 +1212,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       if (!bound) { bind(); bound = true; }
       var t = preset || new URLSearchParams(location.search).get('type') || (/^\/profile\/?$/.test(location.pathname) && !location.hash.replace('#booking', '') ? 'profile' : null);
       preset = null;
-      if (t === 'profile' || t === 'rental' || t === 'exhibit') { if (S.type !== t) { S.type = t; S.date = null; clearSlot(); } }
+      if (t === 'profile' || t === 'rental' || t === 'exhibit' || t === 'lookbook') { if (S.type !== t) { S.type = t; S.date = null; clearSlot(); } }
       if (!$('bk-done').hidden) reset();
       refresh();
     },
