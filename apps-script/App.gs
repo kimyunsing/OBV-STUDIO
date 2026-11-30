@@ -560,12 +560,21 @@ function appAdsSync_(r) {
     var vals = sh.getDataRange().getValues();
     var row = ["'" + r.date, String(r.status || '').slice(0, 20), num(r.spend), Math.round(num(r.visits)), Math.round(num(r.reach)), Math.round(num(r.impressions)),
       r.balance == null || r.balance === '' ? '' : num(r.balance), new Date()];
+    var res = null;
     for (var i = 1; i < vals.length; i++) {
-      if (appDateStr_(vals[i][0]) === r.date) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); return { ok: true, updated: 1 }; }
+      if (appDateStr_(vals[i][0]) === r.date) { sh.getRange(i + 1, 1, 1, row.length).setValues([row]); res = { ok: true, updated: 1 }; break; }
     }
-    sh.appendRow(row);
-    return { ok: true, added: 1 };
+    if (!res) { sh.appendRow(row); res = { ok: true, added: 1 }; }
   } finally { lock.releaseLock(); }
+  // 오늘 광고 숫자가 갱신되면 앱으로 알림 (지난 날짜를 고칠 때는 보내지 않음)
+  try {
+    if (r.date === kstToday_()) {
+      var sp = num(r.spend), vs = Math.round(num(r.visits));
+      appPushAll_('광고 현황 업데이트 · ' + String(r.status || '').slice(0, 10),
+        '오늘 지출 $' + sp.toFixed(2) + ' · 프로필 방문 ' + vs + '회' + (vs ? ' · 방문당 $' + (sp / vs).toFixed(2) : '') + ' · 도달 ' + Math.round(num(r.reach)) + '명', '/app/#/');
+    }
+  } catch (err) { Logger.log('광고 알림 실패: ' + err); }
+  return res;
 }
 
 /* ---------- 월 결산 (매달 1일 오전 알림) ---------- */
