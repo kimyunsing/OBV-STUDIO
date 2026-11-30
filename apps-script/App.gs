@@ -642,3 +642,48 @@ function appNoteSet_(key, text) {
     return { ok: true };
   } finally { lock.releaseLock(); }
 }
+
+/* ---------- 지켜보는 시간 (겹치는 예약이 들어오면 바로 알림) ---------- */
+var APP_WATCHES = [
+  { id: 'w20261210', date: '2026-12-10', start: '19:00', end: '20:30', what: '심규승 형 지인 증명사진 촬영', todo: '심규승 형님께 말씀드려야 합니다 (종일 대관이 들어오면 양보하기로 미리 양해를 구한 건).' }
+];
+/** 편집기에서 한 번 실행: 15분마다 appWatchCheck 가 돌도록 설정 */
+function appWatchSetup() {
+  ScriptApp.getProjectTriggers().forEach(function (t) { if (t.getHandlerFunction() === 'appWatchCheck') ScriptApp.deleteTrigger(t); });
+  ScriptApp.newTrigger('appWatchCheck').timeBased().everyMinutes(15).create();
+  console.log('지켜보기 설정 완료: ' + APP_WATCHES.length + '건');
+}
+function appWatchCheck() {
+  var props = PropertiesService.getScriptProperties();
+  var xid = props.getProperty('EXT_CAL_ID');
+  var cals = [{ c: getStudioCalendar_(), primary: true }];
+  if (xid) { var xc = CalendarApp.getCalendarById(xid); if (xc) cals.push({ c: xc, primary: false }); }
+  var out = [];
+  APP_WATCHES.forEach(function (w) {
+    var s = new Date(w.date + 'T' + w.start + ':00+09:00'), e = new Date(w.date + 'T' + w.end + ':00+09:00');
+    if (e.getTime() < Date.now()) return;
+    var hits = [];
+    cals.forEach(function (x) {
+      x.c.getEvents(s, e).forEach(function (ev) {
+        var title = String(ev.getTitle() || '');
+        if (/^\[취소\]/.test(title)) return;
+        if (x.primary && !/^\[(신청|확정)\]/.test(title)) return;              // 개인 일정은 제외
+        if (!x.primary && typeof extIsAutoBlock_ === 'function' && extIsAutoBlock_(title)) return; // 사이트 예약의 스클 자동 차단은 중복이라 제외
+        var when = ev.isAllDayEvent() ? '종일' : Utilities.formatDate(ev.getStartTime(), 'Asia/Seoul', 'M/d HH:mm') + '~' + Utilities.formatDate(ev.getEndTime(), 'Asia/Seoul', 'HH:mm');
+        hits.push({ id: ev.getId(), line: when + ' · ' + title.replace(/^\[(신청|확정)\]\s*/, function (m) { return m.indexOf('신청') >= 0 ? '(입금 대기) ' : ''; }) });
+      });
+    });
+    var key = hits.map(function (h) { return h.id; }).sort().join(',');
+    var prop = 'APP_WATCH_' + w.id;
+    if (key === (props.getProperty(prop) || '')) return;
+    props.setProperty(prop, key);
+    if (!hits.length) return;
+    var md = Number(w.date.slice(5, 7)) + '/' + Number(w.date.slice(8));
+    var title = md + ' ' + w.start + '~' + w.end + '에 겹치는 예약이 들어왔습니다';
+    var body = w.what + ' 시간과 겹칩니다.\n' + hits.map(function (h) { return '· ' + h.line; }).join('\n') + '\n\n' + w.todo;
+    appPushAll_(title, body, '/app/#/bookings');
+    MailApp.sendEmail(notifyEmail_(), '[OBVIO] ' + title, body);
+    out.push(title);
+  });
+  return out.join(' | ');
+}
