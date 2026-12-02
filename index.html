@@ -195,6 +195,9 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-intro[hidden]{display:none !important;}
 .bk-shots{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(var(--gutter) * -1);padding:0 var(--gutter);}
 .bk-shots::-webkit-scrollbar{display:none;}
+.bk-shots[hidden]{display:none !important;}
+.bk-shots--tall{margin-top:28px;}
+.bk-shots.bk-shots--tall img{flex:0 0 46%;width:46%;max-width:240px;aspect-ratio:3/4;}
 .bk-shots img{flex:0 0 78%;width:78%;max-width:340px;height:auto;aspect-ratio:3/2;object-fit:cover;scroll-snap-align:start;display:block;background:#F5F5F3;}
 .bk-facts{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin-top:22px;font-size:12px;line-height:1.6;}
 .bk-facts dt{color:var(--ink-l);white-space:nowrap;}
@@ -387,6 +390,23 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         <button type="button" class="bk-tab" data-bk-type="exhibit" role="tab">전시·팝업·플리마켓</button>
         <button type="button" class="bk-tab" data-bk-type="profile" role="tab">프로필 촬영</button>
         <button type="button" class="bk-tab" data-bk-type="lookbook" role="tab" hidden>룩북 촬영</button>
+      </div>
+
+      <div class="bk-shots bk-shots--tall" id="bk-shots-profile" aria-label="프로필 촬영 샘플" hidden>
+        <img src="bk/pf1.jpg" alt="프로필 촬영 샘플 — 스테인리스 벽 앞 여성 프로필" loading="lazy" width="750" height="1000">
+        <img src="bk/pf2.jpg" alt="프로필 촬영 샘플 — 남성 클로즈업" loading="lazy" width="750" height="1000">
+        <img src="bk/pf3.jpg" alt="프로필 촬영 샘플 — 여성 측면 프로필" loading="lazy" width="750" height="1000">
+        <img src="bk/pf4.jpg" alt="프로필 촬영 샘플 — 브라운 배경지 남성 프로필" loading="lazy" width="750" height="1000">
+        <img src="bk/pf5.jpg" alt="프로필 촬영 샘플 — 밝은 배경 여성 프로필" loading="lazy" width="750" height="1000">
+        <img src="bk/pf6.jpg" alt="프로필 촬영 샘플 — 밝은 배경 남성 프로필" loading="lazy" width="750" height="1000">
+      </div>
+      <div class="bk-shots bk-shots--tall" id="bk-shots-lookbook" aria-label="룩북 촬영 샘플" hidden>
+        <img src="bk/lb1.jpg" alt="룩북 촬영 샘플 — 블랙 셋업 전신" loading="lazy" width="750" height="1000">
+        <img src="bk/lb2.jpg" alt="룩북 촬영 샘플 — 체크 니트와 데님 전신" loading="lazy" width="750" height="1000">
+        <img src="bk/lb3.jpg" alt="룩북 촬영 샘플 — 스테인리스 벽 앞 네이비 착장" loading="lazy" width="750" height="1000">
+        <img src="bk/lb4.jpg" alt="룩북 촬영 샘플 — 흑백 소파 컷" loading="lazy" width="750" height="1000">
+        <img src="bk/lb5.jpg" alt="룩북 촬영 샘플 — 남성 니트 가디건 전신" loading="lazy" width="750" height="1000">
+        <img src="bk/lb6.jpg" alt="룩북 촬영 샘플 — 우드 배경 체크 니트" loading="lazy" width="750" height="1000">
       </div>
 
       <div class="bk-intro" id="bk-intro">
@@ -851,6 +871,8 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     var isP = isShoot(), isX = S.type === 'exhibit';
     $('bk-step-tier').hidden = !(isP || isX);
     if ($('bk-intro')) $('bk-intro').hidden = isP || isX;   // 대관 탭에서만 공간 요약 표시
+    if ($('bk-shots-profile')) $('bk-shots-profile').hidden = S.type !== 'profile';     // 촬영 탭에는 샘플 사진
+    if ($('bk-shots-lookbook')) $('bk-shots-lookbook').hidden = S.type !== 'lookbook';
     $('bk-step-time').hidden = !S.date || isX;
     $('bk-step-form').hidden = !slotReady();
     var n = 1;
