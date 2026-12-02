@@ -200,6 +200,8 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-shots.bk-shots--tall img{flex:0 0 46%;width:46%;max-width:240px;aspect-ratio:3/4;}
 @media (min-width:640px){.bk-shots.bk-shots--tall{margin:28px 0 0;padding:0;}.bk-shots.bk-shots--tall img{flex:0 0 calc((100% - 8px) / 3);width:calc((100% - 8px) / 3);max-width:none;}}
 .bk-shots img{flex:0 0 78%;width:78%;max-width:340px;height:auto;aspect-ratio:3/2;object-fit:cover;scroll-snap-align:start;display:block;background:#F5F5F3;}
+/* PC: 대관 사진은 옆으로 넘기지 않고 예약 칸 폭 안에 2장 + 3장으로 */
+@media (min-width:640px){.bk-intro .bk-shots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0;padding:0;overflow:visible;}.bk-intro .bk-shots img{width:100%;max-width:none;grid-column:span 2;}.bk-intro .bk-shots img:nth-child(-n+2){grid-column:span 3;}}
 .bk-facts{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin-top:22px;font-size:12px;line-height:1.6;}
 .bk-facts dt{color:var(--ink-l);white-space:nowrap;}
 .bk-facts dd{color:var(--ink);margin:0;}
