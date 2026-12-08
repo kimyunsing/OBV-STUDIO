@@ -284,6 +284,7 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-day-n{text-align:center;line-height:1.2;}
 .bk-day-bk{display:block;font-size:10px;line-height:1.35;letter-spacing:-.02em;text-align:center;white-space:nowrap;overflow:hidden;background:#E9E6E0;color:#555;border-radius:3px;padding:1px 1px;}
 .bk-day.full .bk-day-bk{text-decoration:none;}
+.bk-day-bk.bk-day-all{white-space:normal;}.bk-day-all i{font-style:normal;display:inline-block;white-space:nowrap;}
 .bk-day-tl.full:disabled{text-decoration:none;}.bk-day-tl.full:disabled .bk-day-n{text-decoration:line-through;}
 .bk-day.on .bk-day-bk{background:rgba(255,255,255,.2);color:#fff;}
 @media (min-width:640px){.bk-day.bk-day-tl{min-height:74px;padding:8px 4px;}.bk-day-bk{font-size:11px;}}
@@ -1045,8 +1046,8 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         var inR = rEnd && d > S.date && d <= rEnd;   // 전시 기간(시작일 다음 날 ~ 종료일)
         var lines = S.type === 'rental' && st !== 'out' && st !== 'unloaded' ? dayBusyLines(d) : null;
         return '<button type="button" class="bk-day' + (lines ? ' bk-day-tl' : '') + (st === 'full' && !inR ? ' full' : '') + (st === 'unloaded' ? ' wait' : '') + (S.date === d ? ' on' : '') + (inR ? ' range' : '') + '" data-date="' + d + '"' + (ok ? '' : ' disabled') +
-          ' aria-label="' + dateText(d) + (ok ? ' 예약 가능' : st === 'full' ? ' 마감' : st === 'unloaded' ? ' 확인 중' : ' 예약 불가') + (lines && lines.length ? ' · 예약 ' + lines.join(', ') : '') + '">' +
-          (lines ? '<span class="bk-day-n">' + (+d.slice(8)) + '</span>' + lines.map(function (t) { return '<span class="bk-day-bk">' + t + '</span>'; }).join('') : (+d.slice(8))) + '</button>';
+          ' aria-label="' + dateText(d) + (ok ? ' 예약 가능' : st === 'full' ? ' 마감' : st === 'unloaded' ? ' 확인 중' : ' 예약 불가') + (lines && lines.length ? ' · 예약 ' + lines.join(', ').replace(/<[^>]+>/g, '') : '') + '">' +
+          (lines ? '<span class="bk-day-n">' + (+d.slice(8)) + '</span>' + lines.map(function (t) { return '<span class="bk-day-bk' + (t.indexOf('종일') >= 0 ? ' bk-day-all' : '') + '">' + t + '</span>'; }).join('') : (+d.slice(8))) + '</button>';
       }, S.first);
     }).join('');
   }
@@ -1058,7 +1059,8 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       .sort(function (a, b) { return a[0] - b[0]; });
     var merged = [];
     list.forEach(function (iv) { var l = merged[merged.length - 1]; if (l && iv[0] <= l[1]) l[1] = Math.max(l[1], iv[1]); else merged.push(iv.slice()); });
-    return merged.map(function (iv) { return iv[1] - iv[0] >= 18 * 60 ? '종일' : shortHm(iv[0]) + '–' + shortHm(iv[1]); });
+    var p2 = function (m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + (mm ? ':' + (mm < 10 ? '0' : '') + mm : ''); };
+    return merged.map(function (iv) { return iv[1] - iv[0] >= 18 * 60 ? '<i>종일</i> <i>' + p2(iv[0]) + '–' + p2(iv[1]) + '</i>' : shortHm(iv[0]) + '–' + shortHm(iv[1]); });
   }
 
   function chip(cls, attrs, main, sub, on, disabled) {
