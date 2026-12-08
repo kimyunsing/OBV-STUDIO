@@ -455,7 +455,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
           <img src="bk/bk5.jpg" alt="이동식 가벽" loading="lazy" width="750" height="1000">
         </div>
         <dl class="bk-facts">
-          <dt>요금</dt><dd>시간당 42,000원 · 야간(20–06시) 30,000원<br>종일(06–24시) 500,000원 · 최소 2시간</dd>
+          <dt>요금</dt><dd>시간당 42,000원 · 야간(20–06시) 30,000원<br>종일(06–22시) 500,000원 · 22시 이후 연장 시간당 30,000원 · 최소 2시간</dd>
           <dt>공간</dt><dd>잠실 119㎡ 단독 대관 · 24시간 · 당일 예약 가능</dd>
           <dt>장비</dt><dd>스트로브 2 · 지속광 2 (소프트박스 포함) · 3색 배경지 · C스탠드 · 이동식 가벽 — 모두 무료</dd>
           <dt>인원</dt><dd>기본 4명 · 추가 1인 시간당 5,000원 (종일 대관은 인원 무제한)</dd>
@@ -1060,7 +1060,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     var merged = [];
     list.forEach(function (iv) { var l = merged[merged.length - 1]; if (l && iv[0] <= l[1]) l[1] = Math.max(l[1], iv[1]); else merged.push(iv.slice()); });
     var p2 = function (m) { var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + (mm ? ':' + (mm < 10 ? '0' : '') + mm : ''); };
-    return merged.map(function (iv) { return iv[1] - iv[0] >= 18 * 60 ? '<i>종일</i> <i>' + p2(iv[0]) + '–' + p2(iv[1]) + '</i>' : shortHm(iv[0]) + '–' + shortHm(iv[1]); });
+    return merged.map(function (iv) { return iv[1] - iv[0] >= 16 * 60 ? '<i>종일</i> <i>' + p2(iv[0]) + '–' + p2(iv[1]) + '</i>' : shortHm(iv[0]) + '–' + shortHm(iv[1]); });
   }
 
   function chip(cls, attrs, main, sub, on, disabled) {
