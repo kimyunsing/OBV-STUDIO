@@ -201,7 +201,14 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-gal-chip.on{border-color:var(--ink);color:var(--ink);}
 .bk-gal-row{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(var(--gutter) * -1);padding:0 var(--gutter);}
 .bk-gal-row::-webkit-scrollbar{display:none;}
-.bk-gal-g{flex:0 0 auto;scroll-snap-align:start;}
+.bk-gal-g{flex:0 0 auto;}
+.bk-gal-imgs img{scroll-snap-align:start;-webkit-user-drag:none;user-select:none;}
+.bk-gal-view{position:relative;}
+.bk-gal-nav{display:none;position:absolute;top:50%;transform:translateY(-50%);width:46px;height:46px;border-radius:50%;background:rgba(255,255,255,.92);color:var(--ink);box-shadow:0 2px 12px rgba(0,0,0,.15);align-items:center;justify-content:center;z-index:2;transition:opacity .2s,background .2s;}
+.bk-gal-nav:hover{background:#fff;}
+.bk-gal-nav[hidden]{display:none !important;}
+.bk-gal-nav.prev{left:14px;}.bk-gal-nav.next{right:14px;}
+@media (hover:hover) and (pointer:fine){.bk-gal-nav{display:flex;}.bk-gal-row{cursor:grab;}.bk-gal-row.drag{cursor:grabbing;scroll-snap-type:none;}}
 .bk-gal-imgs{display:flex;gap:4px;}
 .bk-gal-imgs img{height:220px;width:165px;object-fit:cover;display:block;background:#F5F5F3;}
 @media (min-width:640px){.bk-gal-chips,.bk-gal-row{margin-left:0;margin-right:0;padding:0;}.bk-gal-imgs img{height:240px;width:180px;}}
@@ -423,7 +430,11 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
 
       <div class="bk-gal" id="bk-gal" aria-label="촬영 샘플" hidden>
         <div class="bk-gal-chips" id="bk-gal-chips"></div>
-        <div class="bk-gal-row" id="bk-gal-row"></div>
+        <div class="bk-gal-view">
+          <div class="bk-gal-row" id="bk-gal-row"></div>
+          <button type="button" class="bk-gal-nav prev" id="bk-gal-prev" aria-label="이전 사진" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M15 5l-7 7 7 7"/></svg></button>
+          <button type="button" class="bk-gal-nav next" id="bk-gal-next" aria-label="다음 사진"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
       </div>
 
       <div class="bk-intro" id="bk-intro">
@@ -937,6 +948,33 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       row.scrollTo({ left: g.offsetLeft - row.offsetLeft - (parseFloat(getComputedStyle(row).paddingLeft) || 0), behavior: 'smooth' });
       setChip(+b.dataset.g);
     });
+    // PC: 화살표·마우스 드래그로 넘기기
+    var row = $('bk-gal-row');
+    var navSync = function () {
+      $('bk-gal-prev').hidden = row.scrollLeft <= 4;
+      $('bk-gal-next').hidden = row.scrollLeft + row.clientWidth >= row.scrollWidth - 4;
+    };
+    $('bk-gal-prev').addEventListener('click', function () { row.scrollBy({ left: -row.clientWidth * 0.8, behavior: 'smooth' }); });
+    $('bk-gal-next').addEventListener('click', function () { row.scrollBy({ left: row.clientWidth * 0.8, behavior: 'smooth' }); });
+    row.addEventListener('scroll', navSync, { passive: true });
+    window.addEventListener('resize', navSync);
+    var drag = null;
+    row.addEventListener('pointerdown', function (e) {
+      if (e.pointerType !== 'mouse' || e.button !== 0) return;
+      drag = { x: e.clientX, left: row.scrollLeft, moved: false };
+      row.classList.add('drag');
+    });
+    window.addEventListener('pointermove', function (e) {
+      if (!drag) return;
+      var dx = e.clientX - drag.x;
+      if (Math.abs(dx) > 3) drag.moved = true;
+      row.scrollLeft = drag.left - dx;
+    });
+    window.addEventListener('pointerup', function () {
+      if (!drag) return;
+      drag = null; row.classList.remove('drag');
+    });
+    setTimeout(navSync, 0);
     $('bk-gal-row').addEventListener('scroll', function () {
       var row = this, x = row.scrollLeft + 40, cur = 0;
       GALLERY.forEach(function (g, i) { var el = $('bk-gal-' + i); if (el.offsetLeft - row.offsetLeft <= x) cur = i; });
