@@ -214,6 +214,15 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-shots img{flex:0 0 78%;width:78%;max-width:340px;height:auto;aspect-ratio:3/2;object-fit:cover;scroll-snap-align:start;display:block;background:#F5F5F3;}
 /* PC: 대관 사진은 옆으로 넘기지 않고 예약 칸 폭 안에 2장 + 3장으로 */
 @media (min-width:640px){.bk-intro .bk-shots{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin:0;padding:0;overflow:visible;}.bk-intro .bk-shots img{width:100%;max-width:none;grid-column:span 2;}.bk-intro .bk-shots img:nth-child(-n+2){grid-column:span 3;}}
+/* PC 넓은 화면: 사진 영역만 예약 칸보다 넓게 (콘텐츠 전체 폭까지) */
+@media (min-width:1024px){
+  .bk-gal,.bk-intro .bk-shots{width:min(var(--maxw),calc(100vw - 2 * var(--pad) - 20px));}
+  .bk-gal-imgs{gap:6px;}
+  .bk-gal-imgs img{height:440px;width:330px;}
+  .bk-gal-row{gap:24px;}
+  .bk-gal-chip{font-size:13px;padding:8px 14px;}
+  .bk-intro .bk-shots{gap:6px;}
+}
 .bk-facts{display:grid;grid-template-columns:auto 1fr;gap:9px 18px;margin-top:22px;font-size:12px;line-height:1.6;}
 .bk-facts dt{color:var(--ink-l);white-space:nowrap;}
 .bk-facts dd{color:var(--ink);margin:0;}
@@ -920,7 +929,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     }).join('');
     $('bk-gal-row').innerHTML = GALLERY.map(function (g, i) {
       return '<div class="bk-gal-g" id="bk-gal-' + i + '"><div class="bk-gal-imgs">' +
-        g.f.map(function (n) { return '<img src="bk/g/' + n + '.jpg" alt="' + esc(g.m + ' ' + g.c + ' 촬영 샘플') + '" loading="lazy" width="600" height="800">'; }).join('') + '</div></div>';
+        g.f.map(function (n) { return '<img src="bk/g/' + n + '.jpg" alt="' + esc(g.m + ' ' + g.c + ' 촬영 샘플') + '" loading="lazy" width="900" height="1200">'; }).join('') + '</div></div>';
     }).join('');
     $('bk-gal-chips').addEventListener('click', function (e) {
       var b = e.target.closest('[data-g]'); if (!b) return;
