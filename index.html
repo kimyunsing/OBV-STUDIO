@@ -279,30 +279,16 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-day:disabled{color:var(--ink-l);opacity:.4;cursor:default;}
 .bk-day.full:disabled{text-decoration:line-through;}
 .bk-day.on,.bk-day.on:hover{background:var(--ink);color:#fff;}
+/* 대관 달력: 날짜 아래 예약된 시간 표시 */
+.bk-day.bk-day-tl{aspect-ratio:auto;min-height:62px;flex-direction:column;justify-content:flex-start;align-items:stretch;gap:3px;padding:7px 2px 6px;}
+.bk-day-n{text-align:center;line-height:1.2;}
+.bk-day-bk{display:block;font-size:10px;line-height:1.35;letter-spacing:-.02em;text-align:center;white-space:nowrap;overflow:hidden;background:#E9E6E0;color:#555;border-radius:3px;padding:1px 1px;}
+.bk-day.full .bk-day-bk{text-decoration:none;}
+.bk-day-tl.full:disabled{text-decoration:none;}.bk-day-tl.full:disabled .bk-day-n{text-decoration:line-through;}
+.bk-day.on .bk-day-bk{background:rgba(255,255,255,.2);color:#fff;}
+@media (min-width:640px){.bk-day.bk-day-tl{min-height:74px;padding:8px 4px;}.bk-day-bk{font-size:11px;}}
 .bk-day.range,.bk-day.range:hover{background:#E6E4DF;color:var(--ink);}
 .bk-day.range:disabled{opacity:1;color:var(--ink);text-decoration:none;}
-/* 대관: 주간 예약 현황 (한 주의 막힌 시간을 한눈에) */
-.bk-week{margin-top:36px;}
-.bk-week[hidden]{display:none !important;}
-.bk-wk-head{display:flex;align-items:center;justify-content:space-between;margin-bottom:6px;}
-.bk-wk-title{font-size:13px;color:var(--ink);}
-.bk-wk-title small{font-size:11px;color:var(--ink-l);margin-left:8px;}
-.bk-wk-axis,.bk-wk-row{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:10px;}
-.bk-wk-axis div{position:relative;height:16px;}
-.bk-wk-axis i{position:absolute;top:0;transform:translateX(-50%);font-style:normal;font-size:10px;color:var(--ink-l);}
-.bk-wk-axis i:first-child{transform:none;}.bk-wk-axis i:last-child{transform:translateX(-100%);}
-.bk-wk-row{width:100%;padding:5px 0;text-align:left;}
-.bk-wk-row:disabled{cursor:default;}
-.bk-wk-row:disabled .bk-wk-d{color:var(--ink-l);}
-.bk-wk-d{font-size:12px;color:var(--ink-m);white-space:nowrap;}
-.bk-wk-row.on .bk-wk-d{color:var(--ink);font-weight:500;}
-.bk-wk-bar{position:relative;height:26px;background:#F5F5F3;overflow:hidden;background-image:linear-gradient(to right,rgba(17,17,17,.07) 1px,transparent 1px);background-size:calc(100% / 8) 100%;}
-.bk-wk-row.on .bk-wk-bar{outline:1px solid var(--ink);outline-offset:1px;}
-.bk-wk-bar b{position:absolute;top:0;bottom:0;background:#222;}
-.bk-wk-bar u{position:absolute;top:0;bottom:0;left:0;text-decoration:none;background:repeating-linear-gradient(135deg,rgba(17,17,17,.08) 0 4px,transparent 4px 8px);}
-.bk-wk-row:not(:disabled):hover .bk-wk-bar{background-color:#EEEEEA;}
-.bk-wk-key{display:inline-block;width:12px;height:10px;margin-right:6px;vertical-align:-1px;}
-.bk-wk-key.busy{background:#222;}.bk-wk-key.free{background:#F5F5F3;border:1px solid var(--line);}.bk-wk-key.past{background:repeating-linear-gradient(135deg,rgba(17,17,17,.18) 0 3px,transparent 3px 6px);}
 .bk-legend{display:flex;gap:18px;margin-top:14px;font-size:11px;color:var(--ink-l);}
 .bk-legend s{color:var(--ink-l);}
 /* 두 달 표시 + 확인 중 표시 */
@@ -495,7 +481,6 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
           <div class="bk-legend"><span id="bk-legend-days"></span><span><s>날짜</s> 마감</span></div>
         </div>
         <p class="bk-alert" id="bk-load-err"></p>
-        <div class="bk-week" id="bk-week" hidden></div>
       </section>
 
       <section class="bk-step" id="bk-step-time" hidden>
@@ -936,7 +921,6 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     if (!S.cfg) { renderSkeleton(); return; }
     if (isP) renderTiers(); else if (isX) renderPlans();
     renderCal();
-    renderWeek();
     if (S.date && !isX) renderTimes();
     if (slotReady()) renderForm();
   }
@@ -1059,47 +1043,22 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       return monthHtml(m, months.length > 1, function (d) {
         var st = dayState(d), ok = st === 'open';
         var inR = rEnd && d > S.date && d <= rEnd;   // 전시 기간(시작일 다음 날 ~ 종료일)
-        return '<button type="button" class="bk-day' + (st === 'full' && !inR ? ' full' : '') + (st === 'unloaded' ? ' wait' : '') + (S.date === d ? ' on' : '') + (inR ? ' range' : '') + '" data-date="' + d + '"' + (ok ? '' : ' disabled') +
-          ' aria-label="' + dateText(d) + (ok ? ' 예약 가능' : st === 'full' ? ' 마감' : st === 'unloaded' ? ' 확인 중' : ' 예약 불가') + '">' + (+d.slice(8)) + '</button>';
+        var lines = S.type === 'rental' && st !== 'out' && st !== 'unloaded' ? dayBusyLines(d) : null;
+        return '<button type="button" class="bk-day' + (lines ? ' bk-day-tl' : '') + (st === 'full' && !inR ? ' full' : '') + (st === 'unloaded' ? ' wait' : '') + (S.date === d ? ' on' : '') + (inR ? ' range' : '') + '" data-date="' + d + '"' + (ok ? '' : ' disabled') +
+          ' aria-label="' + dateText(d) + (ok ? ' 예약 가능' : st === 'full' ? ' 마감' : st === 'unloaded' ? ' 확인 중' : ' 예약 불가') + (lines && lines.length ? ' · 예약 ' + lines.join(', ') : '') + '">' +
+          (lines ? '<span class="bk-day-n">' + (+d.slice(8)) + '</span>' + lines.map(function (t) { return '<span class="bk-day-bk">' + t + '</span>'; }).join('') : (+d.slice(8))) + '</button>';
       }, S.first);
     }).join('');
   }
 
-  /* 대관 주간 예약 현황: 7일 × 24시간 막대로 막힌 시간을 한눈에. 줄을 누르면 그날, 막대의 빈 시간을 누르면 그 시간부터 */
-  function weekStart(d) { return addDays(d, -((dow(d) + 6) % 7)); }   // 월요일 시작
-  function renderWeek() {
-    var box = $('bk-week');
-    if (S.type !== 'rental' || !S.cfg) { box.hidden = true; return; }
-    box.hidden = false;
-    var minW = weekStart(S.first), maxW = weekStart(S.last);
-    if (!S.weekFrom) S.weekFrom = weekStart(S.date || S.first);
-    if (S.weekFrom < minW) S.weekFrom = minW;
-    if (S.weekFrom > maxW) S.weekFrom = maxW;
-    var from = S.weekFrom, to = addDays(from, 6);
-    var waiting = S.loadedTo && to > S.loadedTo && S.loadedTo < S.last;
-    var md = function (d) { return +d.slice(5, 7) + '/' + +d.slice(8) + ' (' + DN[dow(d)] + ')'; };
-    var pct = function (m) { return (Math.max(0, Math.min(1440, m)) / 1440 * 100).toFixed(3) + '%'; };
-    var html = '<div class="bk-wk-head"><span class="bk-wk-title">주간 예약 현황<small>' + md(from).replace(/ \(.\)/, '') + ' – ' + md(to).replace(/ \(.\)/, '') + (waiting ? ' · 확인 중' : '') + '</small></span>' +
-      '<div class="bk-cal-nav"><button type="button" id="bk-wk-prev" aria-label="이전 주"' + (from <= minW ? ' disabled' : '') + '>&#8249;</button><button type="button" id="bk-wk-next" aria-label="다음 주"' + (from >= maxW ? ' disabled' : '') + '>&#8250;</button></div></div>';
-    html += '<div class="bk-wk-axis"><span></span><div>' + [0, 3, 6, 9, 12, 15, 18, 21, 24].map(function (h) { return '<i style="left:' + pct(h * 60) + '">' + h + '</i>'; }).join('') + '</div></div>';
-    for (var i = 0; i < 7; i++) {
-      var d = addDays(from, i), out = d < S.first || d > S.last, unk = S.loadedTo && d > S.loadedTo;
-      var st = out || unk ? 'out' : dayState(d), bar = '';
-      if (!out && !unk) {
-        var past = 0; while (past < 1440 && !late(d, past)) past += 30;   // 이미 지났거나 너무 임박한 시간
-        if (past > 0) bar += '<u style="width:' + pct(past) + '"></u>';
-        (S.busy[d] || []).forEach(function (iv) { if (iv[1] > 0 && iv[0] < 1440) bar += '<b style="left:' + pct(iv[0]) + ';width:' + pct(Math.min(iv[1], 1440) - Math.max(iv[0], 0)) + '"></b>'; });
-      } else if (d < S.first) bar = '<u style="width:100%"></u>';
-      var dis = out || unk || st !== 'open';
-      html += '<button type="button" class="bk-wk-row' + (S.date === d ? ' on' : '') + '" data-wdate="' + d + '"' + (dis ? ' disabled' : '') + ' aria-label="' + dateText(d) + (dis ? ' 예약 불가' : ' 예약 현황') + '"><span class="bk-wk-d">' + md(d) + '</span><span class="bk-wk-bar">' + bar + '</span></button>';
-    }
-    html += '<div class="bk-legend"><span><i class="bk-wk-key busy"></i>예약됨</span><span><i class="bk-wk-key free"></i>예약 가능</span><span><i class="bk-wk-key past"></i>지난 시간</span></div>';
-    box.innerHTML = html;
-    if (waiting && !S.extending) {
-      S.extending = true;
-      var end = addDays(to, 14); if (end > S.last) end = S.last;
-      load(addDays(S.loadedTo, 1), end).then(function () { S.extending = false; render(); }).catch(function () { S.extending = false; });
-    }
+  /* 대관 달력: 그날 이미 잡힌 예약 시간을 날짜 아래에 한 줄씩 ('10–13', 종일이면 '종일') */
+  function shortHm(m) { var h = Math.floor(m / 60), mm = m % 60; return h + (mm ? ':' + (mm < 10 ? '0' : '') + mm : ''); }
+  function dayBusyLines(d) {
+    var list = (S.busy[d] || []).map(function (iv) { return [Math.max(0, iv[0]), Math.min(1440, iv[1])]; }).filter(function (iv) { return iv[1] > iv[0]; })
+      .sort(function (a, b) { return a[0] - b[0]; });
+    var merged = [];
+    list.forEach(function (iv) { var l = merged[merged.length - 1]; if (l && iv[0] <= l[1]) l[1] = Math.max(l[1], iv[1]); else merged.push(iv.slice()); });
+    return merged.map(function (iv) { return iv[1] - iv[0] >= 18 * 60 ? '종일' : shortHm(iv[0]) + '–' + shortHm(iv[1]); });
   }
 
   function chip(cls, attrs, main, sub, on, disabled) {
@@ -1352,28 +1311,11 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     $('bk-cal-grid').addEventListener('click', function (e) {
       var b = e.target.closest('[data-date]'); if (!b || b.disabled) return;
       if (S.date !== b.dataset.date) { S.date = b.dataset.date; clearSlot(); }
-      S.weekFrom = weekStart(S.date);
       render(); scrollTo(S.type === 'exhibit' ? (S.plan ? 'bk-step-form' : 'bk-step-tier') : 'bk-step-time');
       if (Date.now() - S.fetchedAt > 60000 && !S.checking) { // 1분 넘었으면 최신 상태로 다시 확인 (그동안 '확인 중')
         S.checking = true; render();
         load().then(function () { S.checking = false; reconcile(); render(); ensureMonthLoaded(); }).catch(function () { S.checking = false; render(); });
       }
-    });
-    $('bk-week').addEventListener('click', function (e) {
-      var nav = e.target.closest('#bk-wk-prev, #bk-wk-next');
-      if (nav) { if (!nav.disabled) { S.weekFrom = addDays(S.weekFrom, nav.id === 'bk-wk-prev' ? -7 : 7); render(); } return; }
-      var r = e.target.closest('[data-wdate]'); if (!r || r.disabled) return;
-      var d = r.dataset.wdate;
-      if (S.date !== d) { S.date = d; clearSlot(); }
-      // 막대에서 누른 위치의 시간부터 시작할 수 있으면 바로 선택
-      var bar = r.querySelector('.bk-wk-bar'), rc = bar.getBoundingClientRect();
-      if (e.clientX >= rc.left && e.clientX <= rc.right) {
-        var m = Math.floor((e.clientX - rc.left) / rc.width * 24) * 60;
-        var st = options(d).starts.filter(function (x) { return x.min === m && x.ok; })[0];
-        if (st) { S.full = false; S.start = m; S.hours = null; }
-      }
-      S.ym = d.slice(0, 7);
-      render(); scrollTo('bk-step-time');
     });
     $('bk-times').addEventListener('click', function (e) {
       var b = e.target.closest('.bk-chip'); if (!b || b.disabled) return;
