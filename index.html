@@ -750,8 +750,6 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
   function late(d, m) { return ms(d) - 9 * 3600000 + m * 60000 >= S.cutoffMs + (Date.now() - S.cutoffAt); }
   function options(d) {
     var busy = busyOf(d), starts = [], full = null;
-    // 그날 종일 예약(18시간 이상)이 있으면 새벽 시간도 팔지 않고 하루 전체 마감
-    if ((S.busy[d] || []).some(function (iv) { return Math.min(iv[1], 1440) - Math.max(iv[0], 0) >= 18 * 60; })) return { starts: [], full: S.type === 'rental' && S.cfg.rental.fullDay && S.cfg.rental.fullDay.enabled ? { ok: false } : null };
     if (S.type === 'rental') {
       var R = S.cfg.rental, F = R.fullDay;
       for (var m = R.open * 60; m < R.close * 60 && m + R.minHours * 60 <= maxEnd(R, m); m += 60) starts.push({ min: m, end: m + R.minHours * 60, ok: late(d, m) && free(busy, m, m + R.minHours * 60) });
