@@ -1017,6 +1017,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         '<span class="bk-tier-price">' + won(p.price) + '</span></button>';
     }).join('');
     $('bk-tier-note').textContent = X.priceNote || '';
+    $('bk-addon').hidden = true; $('bk-addon').innerHTML = '';   // 증명사진은 프로필 촬영에만
   }
 
   function renderCal() {
