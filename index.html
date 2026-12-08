@@ -202,7 +202,6 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-gal-row{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(var(--gutter) * -1);padding:0 var(--gutter);}
 .bk-gal-row::-webkit-scrollbar{display:none;}
 .bk-gal-g{flex:0 0 auto;scroll-snap-align:start;}
-.bk-gal-t{font-size:11px;letter-spacing:.04em;color:var(--ink-m);margin:0 0 8px;}
 .bk-gal-imgs{display:flex;gap:4px;}
 .bk-gal-imgs img{height:220px;width:165px;object-fit:cover;display:block;background:#F5F5F3;}
 @media (min-width:640px){.bk-gal-chips,.bk-gal-row{margin-left:0;margin-right:0;padding:0;}.bk-gal-imgs img{height:240px;width:180px;}}
@@ -920,7 +919,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       return '<button type="button" class="bk-gal-chip' + (i === 0 ? ' on' : '') + '" data-g="' + i + '">' + esc(g.m + ' · ' + g.c) + '</button>';
     }).join('');
     $('bk-gal-row').innerHTML = GALLERY.map(function (g, i) {
-      return '<div class="bk-gal-g" id="bk-gal-' + i + '"><p class="bk-gal-t">' + esc(g.m + ' · ' + g.c) + '</p><div class="bk-gal-imgs">' +
+      return '<div class="bk-gal-g" id="bk-gal-' + i + '"><div class="bk-gal-imgs">' +
         g.f.map(function (n) { return '<img src="bk/g/' + n + '.jpg" alt="' + esc(g.m + ' ' + g.c + ' 촬영 샘플') + '" loading="lazy" width="600" height="800">'; }).join('') + '</div></div>';
     }).join('');
     $('bk-gal-chips').addEventListener('click', function (e) {
