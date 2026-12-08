@@ -193,6 +193,19 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-tab.on::after{content:"";position:absolute;left:0;right:0;bottom:-1px;height:1px;background:var(--ink);}
 .bk-intro{margin-top:28px;}
 .bk-intro[hidden]{display:none !important;}
+.bk-gal{margin-top:28px;}
+.bk-gal[hidden]{display:none !important;}
+.bk-gal-chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;margin:0 calc(var(--gutter) * -1) 14px;padding:0 var(--gutter);}
+.bk-gal-chips::-webkit-scrollbar{display:none;}
+.bk-gal-chip{flex:0 0 auto;font-size:12px;padding:7px 12px;border:1px solid var(--line);color:var(--ink-m);background:#fff;white-space:nowrap;transition:border-color .2s,color .2s;}
+.bk-gal-chip.on{border-color:var(--ink);color:var(--ink);}
+.bk-gal-row{display:flex;gap:18px;overflow-x:auto;scroll-snap-type:x proximity;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(var(--gutter) * -1);padding:0 var(--gutter);}
+.bk-gal-row::-webkit-scrollbar{display:none;}
+.bk-gal-g{flex:0 0 auto;scroll-snap-align:start;}
+.bk-gal-t{font-size:11px;letter-spacing:.04em;color:var(--ink-m);margin:0 0 8px;}
+.bk-gal-imgs{display:flex;gap:4px;}
+.bk-gal-imgs img{height:220px;width:165px;object-fit:cover;display:block;background:#F5F5F3;}
+@media (min-width:640px){.bk-gal-chips,.bk-gal-row{margin-left:0;margin-right:0;padding:0;}.bk-gal-imgs img{height:240px;width:180px;}}
 .bk-shots{display:flex;gap:4px;overflow-x:auto;scroll-snap-type:x mandatory;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin:0 calc(var(--gutter) * -1);padding:0 var(--gutter);}
 .bk-shots::-webkit-scrollbar{display:none;}
 .bk-shots[hidden]{display:none !important;}
@@ -223,6 +236,11 @@ footer{background:var(--ink);color:#fff;padding:48px var(--gutter) 32px;}
 .bk-tier-txt{display:flex;flex-direction:column;line-height:1.5;}
 .bk-tier-name{font-size:13px;font-weight:500;letter-spacing:.04em;color:var(--ink);}
 .bk-tier-meta{font-size:12px;color:var(--ink-m);}
+.bk-addon{margin-top:12px;background:#F5F5F3;padding:4px 20px;}
+.bk-addon[hidden]{display:none;}
+.bk-check{width:14px;height:14px;border:1px solid var(--ink-l);flex-shrink:0;position:relative;transition:background .2s,border-color .2s;}
+.bk-tier.on .bk-check{background:var(--ink);border-color:var(--ink);}
+.bk-tier.on .bk-check::after{content:"";position:absolute;left:4px;top:1px;width:4px;height:8px;border:solid #fff;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);}
 .bk-tier-price{margin-left:auto;display:flex;flex-direction:column;align-items:flex-end;font-size:14px;font-weight:500;color:var(--ink);white-space:nowrap;line-height:1.5;}
 .bk-tier-price s{font-size:11px;font-weight:300;color:var(--ink-l);}
 .bk-tier-price em{font-style:normal;color:#c44;margin-right:2px;}
@@ -395,21 +413,9 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         <button type="button" class="bk-tab" data-bk-type="lookbook" role="tab" hidden>룩북 촬영</button>
       </div>
 
-      <div class="bk-shots bk-shots--tall" id="bk-shots-profile" aria-label="프로필 촬영 샘플" hidden>
-        <img src="bk/pf1.jpg" alt="프로필 촬영 샘플 — 스테인리스 벽 앞 여성 프로필" loading="lazy" width="750" height="1000">
-        <img src="bk/pf2.jpg" alt="프로필 촬영 샘플 — 남성 클로즈업" loading="lazy" width="750" height="1000">
-        <img src="bk/pf3.jpg" alt="프로필 촬영 샘플 — 여성 측면 프로필" loading="lazy" width="750" height="1000">
-        <img src="bk/pf4.jpg" alt="프로필 촬영 샘플 — 브라운 배경지 남성 프로필" loading="lazy" width="750" height="1000">
-        <img src="bk/pf5.jpg" alt="프로필 촬영 샘플 — 밝은 배경 여성 프로필" loading="lazy" width="750" height="1000">
-        <img src="bk/pf6.jpg" alt="프로필 촬영 샘플 — 밝은 배경 남성 프로필" loading="lazy" width="750" height="1000">
-      </div>
-      <div class="bk-shots bk-shots--tall" id="bk-shots-lookbook" aria-label="룩북 촬영 샘플" hidden>
-        <img src="bk/lb1.jpg" alt="룩북 촬영 샘플 — 블랙 셋업 전신" loading="lazy" width="750" height="1000">
-        <img src="bk/lb2.jpg" alt="룩북 촬영 샘플 — 체크 니트와 데님 전신" loading="lazy" width="750" height="1000">
-        <img src="bk/lb3.jpg" alt="룩북 촬영 샘플 — 스테인리스 벽 앞 네이비 착장" loading="lazy" width="750" height="1000">
-        <img src="bk/lb4.jpg" alt="룩북 촬영 샘플 — 흑백 소파 컷" loading="lazy" width="750" height="1000">
-        <img src="bk/lb5.jpg" alt="룩북 촬영 샘플 — 남성 니트 가디건 전신" loading="lazy" width="750" height="1000">
-        <img src="bk/lb6.jpg" alt="룩북 촬영 샘플 — 우드 배경 체크 니트" loading="lazy" width="750" height="1000">
+      <div class="bk-gal" id="bk-gal" aria-label="촬영 샘플" hidden>
+        <div class="bk-gal-chips" id="bk-gal-chips"></div>
+        <div class="bk-gal-row" id="bk-gal-row"></div>
       </div>
 
       <div class="bk-intro" id="bk-intro">
@@ -433,6 +439,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         <div class="bk-label"><span class="bk-label-n" data-bk-n></span><span class="bk-label-t">상품 선택</span></div>
         <div class="bk-tiers" id="bk-tiers"></div>
         <p class="bk-note" id="bk-tier-note"></p>
+        <div class="bk-addon" id="bk-addon" hidden></div>
       </section>
 
       <section class="bk-step" id="bk-step-date">
@@ -765,8 +772,10 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     if (S.type === 'exhibit') return { total: planById(S.plan).price, lines: [] };
     if (isShoot()) {
       var t = tierById(S.tier);
-      if (!(t.listPrice > t.price)) return { total: t.price, lines: [] };
-      return { total: t.price, lines: [['정가', won(t.listPrice)], ['할인 ' + pct(t) + '%', '−' + won(t.listPrice - t.price)]] };
+      var ip = addonOn() ? addonCfg() : null, add = ip ? ip.price : 0;
+      var ls = t.listPrice > t.price ? [['정가', won(t.listPrice)], ['할인 ' + pct(t) + '%', '−' + won(t.listPrice - t.price)]] : [];
+      if (ip) ls.push([ip.label, '+' + won(ip.price)]);
+      return { total: t.price + add, lines: ls };
     }
     if (S.full) return { total: R.fullDay.price, lines: [] };
     var extra = Math.max(0, S.guests - R.baseGuests);
@@ -874,8 +883,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     var isP = isShoot(), isX = S.type === 'exhibit';
     $('bk-step-tier').hidden = !(isP || isX);
     if ($('bk-intro')) $('bk-intro').hidden = isP || isX;   // 대관 탭에서만 공간 요약 표시
-    if ($('bk-shots-profile')) $('bk-shots-profile').hidden = S.type !== 'profile';     // 촬영 탭에는 샘플 사진
-    if ($('bk-shots-lookbook')) $('bk-shots-lookbook').hidden = S.type !== 'lookbook';
+    if ($('bk-gal')) { $('bk-gal').hidden = !isShoot(); if (isShoot()) renderGallery(); }   // 촬영 탭에는 샘플 사진 (모델·컨셉별)
     $('bk-step-time').hidden = !S.date || isX;
     $('bk-step-form').hidden = !slotReady();
     var n = 1;
@@ -890,6 +898,50 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     if (slotReady()) renderForm();
   }
 
+
+  /* ── 촬영 샘플 (모델·컨셉별) ── */
+  var GALLERY = [
+    { m: '남성 모델', c: '스테인리스', f: ['01939', '01944', '01953', '01966', '02001', '02004', '02014', '02016'] },
+    { m: '남성 모델', c: '그레이', f: ['02023', '02025', '02026', '02040', '02072', '02099', '02129'] },
+    { m: '남성 모델', c: '컬러 배경', f: ['02162', '02171'] },
+    { m: '남성 모델', c: '화이트', f: ['02186', '02200', '02204', '02219'] },
+    { m: '여성 모델', c: '스테인리스', f: ['04892', '04900', '04916', '04924', '04933', '04968', '05050'] },
+    { m: '여성 모델', c: '레더 소파', f: ['04960', '04992'] },
+    { m: '여성 모델', c: '화이트', f: ['05095', '05108', '05116', '05118', '05125'] },
+    { m: '여성 모델', c: '우드', f: ['05147'] },
+    { m: '여성 모델', c: '스테인리스 · 셋업', f: ['05230', '05235'] },
+    { m: '여성 모델', c: '커튼', f: ['05295', '05297', '05300', '05315'] }
+  ];
+  var galDone = false, galOn = 0;
+  function renderGallery() {
+    if (galDone) return;
+    galDone = true;
+    $('bk-gal-chips').innerHTML = GALLERY.map(function (g, i) {
+      return '<button type="button" class="bk-gal-chip' + (i === 0 ? ' on' : '') + '" data-g="' + i + '">' + esc(g.m + ' · ' + g.c) + '</button>';
+    }).join('');
+    $('bk-gal-row').innerHTML = GALLERY.map(function (g, i) {
+      return '<div class="bk-gal-g" id="bk-gal-' + i + '"><p class="bk-gal-t">' + esc(g.m + ' · ' + g.c) + '</p><div class="bk-gal-imgs">' +
+        g.f.map(function (n) { return '<img src="bk/g/' + n + '.jpg" alt="' + esc(g.m + ' ' + g.c + ' 촬영 샘플') + '" loading="lazy" width="600" height="800">'; }).join('') + '</div></div>';
+    }).join('');
+    $('bk-gal-chips').addEventListener('click', function (e) {
+      var b = e.target.closest('[data-g]'); if (!b) return;
+      var row = $('bk-gal-row'), g = $('bk-gal-' + b.dataset.g);
+      row.scrollTo({ left: g.offsetLeft - row.offsetLeft - (parseFloat(getComputedStyle(row).paddingLeft) || 0), behavior: 'smooth' });
+      setChip(+b.dataset.g);
+    });
+    $('bk-gal-row').addEventListener('scroll', function () {
+      var row = this, x = row.scrollLeft + 40, cur = 0;
+      GALLERY.forEach(function (g, i) { var el = $('bk-gal-' + i); if (el.offsetLeft - row.offsetLeft <= x) cur = i; });
+      if (cur !== galOn) setChip(cur);
+    }, { passive: true });
+  }
+  function setChip(i) {
+    galOn = i;
+    document.querySelectorAll('.bk-gal-chip').forEach(function (c) { c.classList.toggle('on', +c.dataset.g === i); });
+    var c = document.querySelector('.bk-gal-chip[data-g="' + i + '"]'), box = $('bk-gal-chips');
+    if (c) box.scrollTo({ left: c.offsetLeft - box.offsetLeft - 20, behavior: 'smooth' });
+  }
+
   function renderTiers() {
     var P = S.cfg.profile, lb = S.type === 'lookbook', list = shootTiers();
     $('bk-tiers').innerHTML = list.map(function (t) {
@@ -899,7 +951,16 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
         '<span class="bk-tier-price">' + (t.listPrice > t.price ? '<s>' + won(t.listPrice) + '</s><span><em>' + pct(t) + '%</em> ' + won(t.price) + '</span>' : won(t.price)) + '</span></button>';
     }).join('');
     $('bk-tier-note').textContent = (lb ? (list[0] && list[0].note) : P.priceNote) || '';
+    var ip = addonCfg(), box = $('bk-addon');
+    box.hidden = !ip;
+    box.innerHTML = ip ? '<button type="button" class="bk-tier' + (S.idPhoto ? ' on' : '') + '" data-addon="idPhoto" aria-pressed="' + !!S.idPhoto + '">' +
+      '<span class="bk-check"></span><span class="bk-tier-txt"><span class="bk-tier-name">' + esc(ip.label) + '</span>' +
+      '<span class="bk-tier-meta">' + esc(ip.detail || '프로필 촬영과 함께 진행') + '</span></span>' +
+      '<span class="bk-tier-price">' + (ip.listPrice > ip.price ? '<s>' + won(ip.listPrice) + '</s><span>+' + won(ip.price) + '</span>' : '+' + won(ip.price)) + '</span></button>' : '';
   }
+  // 프로필 촬영 추가 옵션(증명사진). 룩북·대관에는 없음
+  function addonCfg() { return S.type === 'profile' && S.cfg && S.cfg.profile.idPhoto ? S.cfg.profile.idPhoto : null; }
+  function addonOn() { return !!(addonCfg() && S.idPhoto); }
 
   function renderPlans() {
     var X = S.cfg.exhibit;
@@ -989,7 +1050,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       ['종류', '전시·팝업·플리마켓 · ' + planName(pl)],
       ['기간', dateText(S.date) + ' ' + hm(t[0]) + ' – ' + dateText(exEnd(S.date, pl)) + ' ' + hm(t[1] - (pl.days - 1) * 1440)]
     ] : [
-      ['종류', isR ? (S.full ? '대관 · 종일' : '대관') : (S.type === 'lookbook' ? '룩북 촬영 · ' : '프로필 촬영 · ') + tierById(S.tier).name],
+      ['종류', isR ? (S.full ? '대관 · 종일' : '대관') : (S.type === 'lookbook' ? '룩북 촬영 · ' : '프로필 촬영 · ') + tierById(S.tier).name + (addonOn() ? ' + 증명사진' : '')],
       ['일시', dateText(S.date) + ' ' + hm(t[0]) + '–' + hm(t[1])]
     ];
     if (isR) rows.push(['인원', S.full ? (R.fullDay.note || '인원 무제한') : S.guests + '명']);
@@ -1093,7 +1154,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     if (perTransfer) { payload.cashReceipt = S.rcpt; if (S.rcpt) payload.receiptNo = rnum; }
     if (S.type === 'rental') { if (S.full) payload.fullDay = true; else { payload.guests = S.guests; payload.start = S.start; payload.hours = S.hours; } }
     else if (S.type === 'exhibit') { payload.plan = S.plan; }
-    else { payload.tier = S.tier; payload.start = S.start; }
+    else { payload.tier = S.tier; payload.start = S.start; if (addonOn()) payload.idPhoto = true; }
 
     S.sending = true;
     var btn = $('bk-submit'); btn.disabled = true; btn.textContent = '신청 중...';
@@ -1149,7 +1210,7 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
     window.scrollTo({ top: 0 });
   }
   function reset() {
-    S.date = null; clearSlot(); S.tier = null; S.plan = null; S.cust = null; S.pay = null; S.tax = null; S.rcpt = null; clearFile(); S.guests = S.cfg ? S.cfg.rental.baseGuests : 4;
+    S.date = null; clearSlot(); S.tier = null; S.plan = null; S.cust = null; S.pay = null; S.tax = null; S.rcpt = null; S.idPhoto = false; clearFile(); S.guests = S.cfg ? S.cfg.rental.baseGuests : 4;
     ['bk-name', 'bk-phone', 'bk-email', 'bk-purpose', 'bk-car', 'bk-memo', 'bk-website', 'bk-rcpt-num'].forEach(function (id) { $(id).value = ''; fieldErr(id, ''); });
     $('bk-agree').checked = false; $('bk-agree-err').textContent = ''; $('bk-pay-err').textContent = ''; $('bk-cust-err').textContent = ''; $('bk-tax-err').textContent = ''; $('bk-rcpt-err').textContent = ''; $('bk-submit-err').textContent = '';
     $('bk-flow').hidden = false; $('bk-done').hidden = true; $('bk-paybox').hidden = true;
@@ -1168,6 +1229,10 @@ textarea.auth-input{resize:vertical;min-height:72px;line-height:1.7;}
       if (pb) { S.plan = pb.dataset.plan; reconcile(); render(); scrollTo(S.date ? 'bk-step-form' : 'bk-step-date'); return; }
       var b = e.target.closest('[data-tier]'); if (!b) return;
       S.tier = b.dataset.tier; S.start = null; reconcile(); render();
+    });
+    $('bk-addon').addEventListener('click', function (e) {
+      if (!e.target.closest('[data-addon]')) return;
+      S.idPhoto = !S.idPhoto; render();
     });
     // 두 달을 같이 보고 있으면 다음은 그 뒤 달로, 이전으로 돌아오다 두 달 보기 구간에 닿으면 첫 달로
     $('bk-prev').addEventListener('click', function () {
