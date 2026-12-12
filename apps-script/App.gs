@@ -351,14 +351,14 @@ function appRowToV_(row, sMs, eMs) {
 
 /** 플랫폼(스페이스클라우드) 예약자에게 보내는 문자 */
 function appPlatformConfirmText_(platformName, when, viaChat) {
-  return ['안녕하세요, OBVIO STUDIO입니다 :)', '',
+  return ['안녕하세요, 오비오스튜디오입니다 :)', '',
     platformName + '로 예약해 주신 ' + when + ' 예약 확인되어 인사드립니다.',
-    'OBVIO STUDIO를 찾아주셔서 진심으로 감사드립니다.', '',
+    '오비오스튜디오를 찾아주셔서 진심으로 감사드립니다.', '',
     '이용 수칙과 출입 비밀번호 등 상세 안내는 이용 전날 별도로 전달드릴 예정입니다.', '',
     '촬영 준비하시면서 궁금하신 점은 언제든 ' + (viaChat ? '이 메시지로' : '이 번호로') + ' 편하게 말씀 주시기 바랍니다.', '감사합니다.'].join('\n');
 }
 function appPlatformDayBeforeText_(when, viaChat) {
-  return ['안녕하세요, OBVIO STUDIO입니다 :)', '',
+  return ['안녕하세요, 오비오스튜디오입니다 :)', '',
     '내일 ' + when + ' 예약 관련하여 이용 안내드립니다.', '',
     '- 주소: ' + STUDIO_ADDRESS,
     '- 출입 비밀번호와 이용 수칙은 함께 보내드리는 이미지를 확인 부탁드립니다.', '',
@@ -368,7 +368,7 @@ function appPlatformDayBeforeText_(when, viaChat) {
 /** 이용 전날 안내 문자 */
 function appDayBeforeText_(v) {
   var when = whenText_(v);
-  var lines = ['안녕하세요, OBVIO STUDIO입니다 :)', ''];
+  var lines = ['안녕하세요, 오비오스튜디오입니다 :)', ''];
   if (v.type === 'profile') {
     lines.push('내일 ' + when + ' ' + (v.tier && v.tier.group === 'lookbook' ? '룩북 촬영' : '프로필 촬영') + ' 관련하여 안내드립니다.', '');
     lines.push('- 주소: ' + STUDIO_ADDRESS);

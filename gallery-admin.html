@@ -287,10 +287,10 @@
   function message(g) {
     const pkg = (PACKAGES[g.package] || {}).label || g.package;
     if (g.status === 'delivered') {
-      return `[OBVIO STUDIO] ${g.client_name}님, 보정본이 도착했어요.\n\n사진 보기 ▶ ${clientUrl(g)}\n비밀번호 ▶ ${g.pin}\n\n${g.retouched_expire_at ? fmtMD(g.retouched_expire_at) + '까지 ' : ''}저장할 수 있어요. 촬영해 주셔서 감사합니다.\n문의는 카카오톡 채널 '오비오 스튜디오'로 말씀해 주세요.`;
+      return `[오비오스튜디오] ${g.client_name}님, 보정본이 도착했어요.\n\n사진 보기 ▶ ${clientUrl(g)}\n비밀번호 ▶ ${g.pin}\n\n${g.retouched_expire_at ? fmtMD(g.retouched_expire_at) + '까지 ' : ''}저장할 수 있어요. 촬영해 주셔서 감사합니다.\n문의는 카카오톡 채널 '오비오 스튜디오'로 말씀해 주세요.`;
     }
     const exp = g.originals_expire_at ? fmtMD(g.originals_expire_at) : '업로드일로부터 7일';
-    return `[OBVIO STUDIO] ${g.client_name}님, 촬영 사진이 올라왔어요.\n\n사진 보기·선택 ▶ ${clientUrl(g)}\n비밀번호 ▶ ${g.pin}\n\n1차·2차에서 마음에 드는 사진을 장수 제한 없이 추려가며 고르고, 3차에서 ${g.select_limit > 0 ? `${pkg} 패키지로 보정받을 ${g.select_limit}장을` : '최종 사진을'} 골라 '선택 완료'를 눌러주세요. 완료 전에는 언제든 1차로 돌아가 고칠 수 있고, 폰에서도 고를 수 있어요.\n원본은 ${exp}까지 저장할 수 있어요.\n보정본은 촬영일 기준 7일 후 같은 링크에 올라와요.\n\n문의는 카카오톡 채널 '오비오 스튜디오'로 말씀해 주세요.`;
+    return `[오비오스튜디오] ${g.client_name}님, 촬영 사진이 올라왔어요.\n\n사진 보기·선택 ▶ ${clientUrl(g)}\n비밀번호 ▶ ${g.pin}\n\n1차·2차에서 마음에 드는 사진을 장수 제한 없이 추려가며 고르고, 3차에서 ${g.select_limit > 0 ? `${pkg} 패키지로 보정받을 ${g.select_limit}장을` : '최종 사진을'} 골라 '선택 완료'를 눌러주세요. 완료 전에는 언제든 1차로 돌아가 고칠 수 있고, 폰에서도 고를 수 있어요.\n원본은 ${exp}까지 저장할 수 있어요.\n보정본은 촬영일 기준 7일 후 같은 링크에 올라와요.\n\n문의는 카카오톡 채널 '오비오 스튜디오'로 말씀해 주세요.`;
   }
 
   function paintDetail() {
