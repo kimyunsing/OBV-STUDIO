@@ -1367,6 +1367,12 @@ function smsSection(b) {
     navigator.serviceWorker.register('/app/sw.js', { scope: '/app/' }).catch(function () {});
   }
 
-  render();
+  // 저장해 둔 데이터로 첫 화면을 못 그리면(예전 형식 등) 로고 화면에서 멈추지 않도록 지우고 다시 받습니다
+  setTimeout(hideSplash, 6000);
+  try { render(); } catch (e) {
+    try { console.error(e); } catch (e1) {}
+    S.data = null; lsSet(DATA_STORE, null);
+    try { render(); } catch (e2) { hideSplash(); }
+  }
   if (S.key) load(!!S.data);
 })();
