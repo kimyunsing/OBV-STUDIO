@@ -1094,7 +1094,7 @@ function smsSection(b) {
       '<div class="chips" role="group" aria-label="섹터">' + opts.map(function (o, i) { return '<button type="button" data-sec="' + o[0] + '" aria-pressed="' + (i === 0) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="list"><div class="field"><label for="dt">날짜</label><input id="dt" type="date" value="' + today() + '"></div>' +
       '<div class="field"><label for="mm">내용</label><input id="mm" placeholder="예: 룩북 촬영 · 브랜드명" autocomplete="off"></div></div>' +
-      '<label class="field" id="siteWrap" style="display:none;align-items:center;gap:10px"><input id="asSite" type="checkbox"> 사이트 매출로 집계</label>' +
+      '<label class="field" id="siteWrap" style="display:none;align-items:center;justify-content:flex-start;gap:10px;padding:0 16px"><input id="asSite" type="checkbox"> 사이트 매출로 집계</label>' +
       '<p class="section-f">사이트 예약은 확정하면 자동으로 들어갑니다. 사이트를 거치지 않은 매출만 여기서 입력해 주세요. 사이트로 문의받아 따로 정산한 대관은 "사이트 매출로 집계"를 켜 주세요.</p>',
       function (sh) {
         var amt = sh.querySelector('#amt');
