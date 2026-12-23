@@ -177,7 +177,7 @@
     });
     (S.data.revenues || []).forEach(function (r) {
       if (r.date < pr.from || r.date > pr.to) return;
-      items.push({ amount: r.amount, sector: r.sector || 'other', channel: 'manual', r: r });
+      items.push({ amount: r.amount, sector: r.sector || 'other', channel: r.link === 'ch:site' ? 'site' : 'manual', r: r });
     });
     // 스페이스클라우드·아워플레이스: 호스트센터에서 읽어 온 결제 금액 (취소 건 제외)
     var fees = 0;
@@ -867,7 +867,7 @@ function smsSection(b) {
         if (it.p) {
           h += '<div class="row"><span class="grow"><span class="t" style="font-size:15px">' + esc(CH[it.channel].name) + '</span><span class="s">' + esc(mdShort(it.p.date)) + (it.p.time ? ' · ' + esc(it.p.time) + '시' : '') + ' · 수수료 ' + won(it.p.fee) + '</span></span><span class="v strong">' + won(it.amount) + '</span></div>';
         } else if (it.r) {
-          h += '<button class="row" data-act="revenue-detail" data-id="' + esc(it.r.id) + '"><span class="grow"><span class="t" style="font-size:15px">' + esc(it.r.memo || name) + '</span><span class="s">' + esc(mdShort(it.r.date)) + ' · 직접 입력</span></span><span class="v strong">' + won(it.amount) + '</span></button>';
+          h += '<button class="row" data-act="revenue-detail" data-id="' + esc(it.r.id) + '"><span class="grow"><span class="t" style="font-size:15px">' + esc(it.r.memo || name) + '</span><span class="s">' + esc(mdShort(it.r.date)) + (it.channel === 'site' ? ' · 사이트 (직접 입력)' : ' · 직접 입력') + '</span></span><span class="v strong">' + won(it.amount) + '</span></button>';
         } else {
           h += '<a class="row" href="#/booking/' + encodeURIComponent(it.b.key) + '"><span class="grow"><span class="t" style="font-size:15px">' + esc(bookingTitle(it.b)) + '</span><span class="s">' + esc(mdShort(it.b.date) + ' · ' + (CH[it.channel] || CH.cal).name) + '</span></span><span class="v strong">' + won(it.amount) + '</span></a>';
         }
@@ -1094,7 +1094,8 @@ function smsSection(b) {
       '<div class="chips" role="group" aria-label="섹터">' + opts.map(function (o, i) { return '<button type="button" data-sec="' + o[0] + '" aria-pressed="' + (i === 0) + '">' + o[1] + '</button>'; }).join('') + '</div>' +
       '<div class="list"><div class="field"><label for="dt">날짜</label><input id="dt" type="date" value="' + today() + '"></div>' +
       '<div class="field"><label for="mm">내용</label><input id="mm" placeholder="예: 룩북 촬영 · 브랜드명" autocomplete="off"></div></div>' +
-      '<p class="section-f">사이트 예약은 확정하면 자동으로 들어갑니다. 사이트를 거치지 않은 매출만 여기서 입력해 주세요.</p>',
+      '<label class="field" id="siteWrap" style="display:none;align-items:center;gap:10px"><input id="asSite" type="checkbox"> 사이트 매출로 집계</label>' +
+      '<p class="section-f">사이트 예약은 확정하면 자동으로 들어갑니다. 사이트를 거치지 않은 매출만 여기서 입력해 주세요. 사이트로 문의받아 따로 정산한 대관은 "사이트 매출로 집계"를 켜 주세요.</p>',
       function (sh) {
         var amt = sh.querySelector('#amt');
         bindAmount(amt);
@@ -1104,11 +1105,13 @@ function smsSection(b) {
           if (!b) return;
           sector = b.getAttribute('data-sec');
           Array.prototype.forEach.call(sh.querySelectorAll('.chips button'), function (x) { x.setAttribute('aria-pressed', String(x === b)); });
+          sh.querySelector('#siteWrap').style.display = sector === 'rental' ? 'flex' : 'none';
         });
         sh.querySelector('#sv').onclick = function () {
           var a = readAmount(amt);
           if (!a) { toast('금액을 입력해 주세요.'); return; }
           var item = { date: sh.querySelector('#dt').value || today(), sector: sector, amount: a, memo: sh.querySelector('#mm').value.trim() };
+          if (sector === 'rental' && sh.querySelector('#asSite').checked) item.link = 'ch:site';
           this.disabled = true;
           call('revenueAdd', item).then(function (r) {
             if (!r.ok) throw new Error();
